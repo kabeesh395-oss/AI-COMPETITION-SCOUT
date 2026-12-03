@@ -1,7 +1,55 @@
 {
+  "platforms": [
+    {
+      "name": "Devpost Public Online Hackathons",
+      "kind": "devpost",
+      "url": "https://devpost.com/api/hackathons?open_to[]=public&status[]=open&status[]=upcoming&order_by=deadline",
+      "pages": 5
+    },
+    {
+      "name": "Unstop Public Opportunities",
+      "kind": "unstop",
+      "per_page": 20,
+      "queries": [
+        {"opportunity": "hackathons", "searchTerm": ""},
+        {"opportunity": "competitions", "searchTerm": "AI"},
+        {"opportunity": "competitions", "searchTerm": "artificial intelligence"},
+        {"opportunity": "competitions", "searchTerm": "innovation"},
+        {"opportunity": "competitions", "searchTerm": "startup"}
+      ]
+    },
+    {
+      "name": "Devfolio Hackathons",
+      "kind": "devfolio",
+      "url": "https://devfolio.co/hackathons"
+    },
+    {
+      "name": "Zindi AI Competitions",
+      "kind": "zindi",
+      "url": "https://api.zindi.africa/v1/competitions"
+    },
+    {
+      "name": "DrivenData ML Competitions",
+      "kind": "drivendata",
+      "url": "https://www.drivendata.org/competitions/"
+    },
+    {
+      "name": "AIcrowd Challenges",
+      "kind": "aicrowd",
+      "url": "https://www.aicrowd.com/challenges"
+    }
+  ],
   "rss": [
-    {"name": "Google News - student innovation competitions", "url": "https://news.google.com/rss/search?q=student+innovation+competition+2026+registration&hl=en-IN&gl=IN&ceid=IN:en", "kind": "discovery"},
-    {"name": "Google News - online AI challenges", "url": "https://news.google.com/rss/search?q=online+AI+hackathon+challenge+students+2026&hl=en-IN&gl=IN&ceid=IN:en", "kind": "discovery"}
+    {
+      "name": "Google News - student innovation & AI competitions (India/global)",
+      "url": "https://news.google.com/rss/search?q=(%22student+innovation%22+OR+%22AI+hackathon%22)+(%22registration+open%22+OR+%22apply+now%22+OR+%22call+for+entries%22)+India&hl=en-IN&gl=IN&ceid=IN:en",
+      "kind": "discovery"
+    },
+    {
+      "name": "Google News - startup & open-source student challenges",
+      "url": "https://news.google.com/rss/search?q=(%22startup+challenge%22+OR+%22open+source+program%22+OR+%22AI+challenge%22)+(%22applications+open%22+OR+%22register%22)+students&hl=en-IN&gl=IN&ceid=IN:en",
+      "kind": "discovery"
+    }
   ],
   "html": []
 }
