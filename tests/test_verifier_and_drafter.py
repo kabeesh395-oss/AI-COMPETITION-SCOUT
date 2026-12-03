@@ -16,6 +16,7 @@ from scout.verifier import (
     _apply_unstop_verification,
     _apply_zindi_verification,
     is_deadline_passed,
+    is_devpost_host,
     parse_deadline_datetime,
     verify_and_classify,
 )
@@ -477,3 +478,204 @@ def test_quiz_url_inference_and_non_matching_cad_hackathon():
     )
     enrich_with_application_pack(cad_opp)
     assert cad_opp.recommended_project == "New Build (No direct match among 4 repos)"
+
+
+def test_devpost_host_validation_and_fetch_guard(monkeypatch):
+    assert is_devpost_host("devpost.com") is True
+    assert is_devpost_host("https://devpost.com/hackathons") is True
+    assert is_devpost_host("https://codegeist2026.devpost.com/") is True
+    assert is_devpost_host("notdevpost.com") is False
+    assert is_devpost_host("https://notdevpost.com/contest") is False
+    assert is_devpost_host("https://devpost.com.evil.org/") is False
+    assert is_devpost_host("") is False
+
+    called_urls: list[str] = []
+
+    def fake_fetch_devpost(url: str):
+        called_urls.append(url)
+        return {"fetched": True, "combined_text": "worldwide", "rules_text": "worldwide"}
+
+    monkeypatch.setattr("scout.verifier._fetch_devpost_details", fake_fetch_devpost)
+
+    lookalike = Opportunity(
+        title="Lookalike Contest",
+        url="https://notdevpost.com/contest",
+        official_url="https://notdevpost.com/contest",
+        source="Other",
+        category="AI Hackathon",
+        summary="Lookalike host should not invoke Devpost rules parser.",
+        online_status="online",
+    )
+    verify_and_classify(lookalike, fetch_official=True, now=REF_NOW)
+    assert called_urls == []
+
+
+def test_devpost_open_to_individuals_and_local_only_not_verified():
+    common_info = "Deadline: Dec 22, 2026 @ 12:00pm PST"
+
+    opp_ind = Opportunity(
+        title="Individual Age Only Hackathon",
+        url="https://ind.devpost.com/",
+        official_url="https://ind.devpost.com/",
+        source="Devpost",
+        category="AI Hackathon",
+        online_status="online",
+    )
+    _apply_devpost_verification(
+        opp_ind,
+        {
+            "fetched": True,
+            "info_text": common_info,
+            "elig_text": "Open to individuals who are at least 18 years old.",
+            "rules_text": "NO PURCHASE OR PAYMENT NECESSARY. Open to individuals of age of majority.",
+            "combined_text": f"{common_info} NO PURCHASE OR PAYMENT NECESSARY. Open to individuals.",
+        },
+        {},
+    )
+    verify_and_classify(opp_ind, fetch_official=False, now=REF_NOW)
+    assert opp_ind.deadline_iso
+    assert opp_ind.international_accepted == "unknown"
+    assert opp_ind.classification == CLASSIFICATION_NEEDS_CONFIRMATION
+    assert "India/international eligibility" in opp_ind.eligibility_verified
+
+    opp_ontario = Opportunity(
+        title="Ontario Regional Hackathon",
+        url="https://ontario.devpost.com/",
+        official_url="https://ontario.devpost.com/",
+        source="Devpost",
+        category="AI Hackathon",
+        online_status="online",
+    )
+    _apply_devpost_verification(
+        opp_ontario,
+        {
+            "fetched": True,
+            "info_text": common_info,
+            "elig_text": "Open to individuals 18+ who are legal residents of Ontario.",
+            "rules_text": "NO PURCHASE OR PAYMENT NECESSARY. Open to individuals who reside in Ontario.",
+            "combined_text": f"{common_info} NO PURCHASE OR PAYMENT NECESSARY.",
+        },
+        {},
+    )
+    verify_and_classify(opp_ontario, fetch_official=False, now=REF_NOW)
+    assert opp_ontario.classification != CLASSIFICATION_VERIFIED
+    assert opp_ontario.classification == CLASSIFICATION_NEEDS_CONFIRMATION
+
+    opp_us_only = Opportunity(
+        title="US Only Hackathon",
+        url="https://usonly.devpost.com/",
+        official_url="https://usonly.devpost.com/",
+        source="Devpost",
+        category="AI Hackathon",
+        online_status="online",
+    )
+    _apply_devpost_verification(
+        opp_us_only,
+        {
+            "fetched": True,
+            "info_text": common_info,
+            "elig_text": "Open to US residents only.",
+            "rules_text": "NO PURCHASE OR PAYMENT NECESSARY. Open to individuals in United States only.",
+            "combined_text": f"{common_info} NO PURCHASE OR PAYMENT NECESSARY.",
+        },
+        {},
+    )
+    verify_and_classify(opp_us_only, fetch_official=False, now=REF_NOW)
+    assert opp_us_only.classification == CLASSIFICATION_NOT_ELIGIBLE
+
+    opp_global = Opportunity(
+        title="Global Devpost Hackathon",
+        url="https://global.devpost.com/",
+        official_url="https://global.devpost.com/",
+        source="Devpost",
+        category="AI Hackathon",
+        online_status="online",
+    )
+    _apply_devpost_verification(
+        opp_global,
+        {
+            "fetched": True,
+            "info_text": common_info,
+            "elig_text": "Open to individuals 18+ across all countries/territories.",
+            "rules_text": (
+                "NO PURCHASE OR PAYMENT NECESSARY. "
+                "IS NOT open to: Individuals who are residents of Cuba, Iran, North Korea, or Crimea."
+            ),
+            "combined_text": f"{common_info} NO PURCHASE OR PAYMENT NECESSARY.",
+        },
+        {},
+    )
+    verify_and_classify(opp_global, fetch_official=False, now=REF_NOW)
+    assert opp_global.international_accepted == "yes"
+    assert opp_global.classification == CLASSIFICATION_VERIFIED
+
+
+def test_unstop_generic_tags_require_explicit_geo_evidence():
+    generic_filters = [
+        {"type": "eligible", "name": "All"},
+        {"type": "eligible", "name": "Students"},
+        {"type": "eligible", "name": "Undergraduate"},
+        {"type": "eligible", "name": "Engineering Students"},
+    ]
+
+    opp_generic = Opportunity(
+        title="Agentic AI Build Challenge",
+        url="https://unstop.com/hackathons/agentic-ai-123",
+        official_url="https://unstop.com/hackathons/agentic-ai-123",
+        source="Unstop",
+        category="AI Hackathon",
+        summary="Build autonomous multi-agent workflows online.",
+        online_status="online",
+    )
+    _apply_unstop_verification(
+        opp_generic,
+        {
+            "fetched": True,
+            "competition": {
+                "paid": 0,
+                "region": "online",
+                "regnRequirements": {
+                    "end_regn_dt": "2026-12-20 23:59:00",
+                    "min_team_size": 1,
+                    "max_team_size": 3,
+                },
+                "filters": generic_filters,
+            },
+            "details_text": "Open to individuals and small teams. Build a working prototype.",
+        },
+        {},
+    )
+    verify_and_classify(opp_generic, fetch_official=False, now=REF_NOW)
+    assert opp_generic.international_accepted == "unknown"
+    assert opp_generic.classification == CLASSIFICATION_NEEDS_CONFIRMATION
+
+    opp_india = Opportunity(
+        title="India AI Challenge",
+        url="https://unstop.com/hackathons/india-ai-456",
+        official_url="https://unstop.com/hackathons/india-ai-456",
+        source="Unstop",
+        category="AI Hackathon",
+        summary="Online AI challenge.",
+        online_status="online",
+    )
+    _apply_unstop_verification(
+        opp_india,
+        {
+            "fetched": True,
+            "competition": {
+                "paid": 0,
+                "region": "online",
+                "regnRequirements": {
+                    "end_regn_dt": "2026-12-20 23:59:00",
+                    "min_team_size": 1,
+                    "max_team_size": 3,
+                },
+                "filters": generic_filters,
+            },
+            "details_text": "National hackathon open to undergraduate students across India.",
+        },
+        {},
+    )
+    verify_and_classify(opp_india, fetch_official=False, now=REF_NOW)
+    assert opp_india.international_accepted == "yes_india"
+    assert opp_india.classification == CLASSIFICATION_VERIFIED

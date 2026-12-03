@@ -147,6 +147,13 @@ EXPLICIT_PAID_FEE_RE = re.compile(
 NON_ENGLISH_SCRIPT_RE = re.compile(r"[\u3040-\u30ff\u4e00-\u9fff\uac00-\ud7af\u0400-\u04ff]")
 
 
+def is_devpost_host(url_or_host: str) -> bool:
+    """Return True only for devpost.com or a subdomain ending in .devpost.com."""
+    host = urlparse(url_or_host).netloc.lower() if "://" in url_or_host else url_or_host.lower()
+    host = host.split(":")[0].rstrip(".")
+    return host == "devpost.com" or host.endswith(".devpost.com")
+
+
 def _resolve_tzinfo(label: str) -> tzinfo | None:
     if not label:
         return None
@@ -271,7 +278,7 @@ def _fetch_devpost_details(url: str) -> dict[str, Any]:
     """Fetch official Devpost challenge page and /rules page (read-only)."""
     info: dict[str, Any] = {"fetched": False}
     parsed = urlparse(url)
-    if parsed.scheme not in ("http", "https") or not parsed.netloc.lower().endswith("devpost.com"):
+    if parsed.scheme not in ("http", "https") or not is_devpost_host(parsed.netloc):
         return info
     try:
         main_res = requests.get(url, headers=HEADERS, timeout=TIMEOUT)
@@ -295,7 +302,7 @@ def _fetch_devpost_details(url: str) -> dict[str, Any]:
         rules_text = ""
         rules_url = urljoin(url.rstrip("/") + "/", "rules")
         rp = urlparse(rules_url)
-        if rp.scheme in ("http", "https") and rp.netloc.lower().endswith("devpost.com"):
+        if rp.scheme in ("http", "https") and is_devpost_host(rp.netloc):
             rules_res = requests.get(rules_url, headers=HEADERS, timeout=TIMEOUT)
             if rules_res.status_code == 200:
                 rsoup = BeautifulSoup(rules_res.text, "html.parser")
@@ -432,13 +439,36 @@ def _apply_devpost_verification(opp: Opportunity, details: dict[str, Any], raw_m
     if INDIA_EXCLUSION_RE.search(f"{elig_text} {rules_text}"):
         opp.international_accepted = "no"
         opp.eligibility_reasons.append("Official rules list India among excluded/ineligible jurisdictions")
-    elif re.search(
-        r"\b(around the world|worldwide|global|age of majority|at least 18|18 years of age|open to individuals)\b",
-        f"{elig_text} {details.get('description_text', '')} {rules_text}",
-        re.I,
-    ):
-        opp.international_accepted = "yes"
-        opp.eligibility_reasons.append("Open internationally above legal age of majority (18 in India)")
+    else:
+        geo_text = f"{elig_text} {rules_text}"
+        explicit_global = bool(
+            re.search(
+                r"\b(all countries/territories|around the world|worldwide|international|all countries|any country|\bindia\b)\b",
+                geo_text,
+                re.I,
+            )
+        )
+        explicit_ofac_exclusions = bool(
+            re.search(
+                r"IS NOT open to\s*:\s*Individuals who are residents of.*?\b(?:Crimea|Cuba|Iran|North Korea)\b",
+                rules_text,
+                re.I,
+            )
+        )
+        local_only_geo = any(pat.search(geo_text) for pat in DISQUALIFYING_COUNTRY_PATTERNS) or bool(
+            re.search(r"\bresidents of (?:the )?[A-Z][a-z]+ only\b", geo_text)
+        )
+        if local_only_geo:
+            opp.international_accepted = "no"
+            opp.eligibility_reasons.append(
+                "Official eligibility/rules restrict participation to a specific non-India country or region"
+            )
+        elif explicit_global or explicit_ofac_exclusions:
+            opp.international_accepted = "yes"
+            opp.eligibility_reasons.append("Official eligibility/rules support international participation including India")
+        else:
+            opp.international_accepted = "unknown"
+            opp.eligibility_reasons.append("Country/international eligibility not explicitly confirmed in Devpost rules")
 
     m_partner = PARTNER_OR_EMPLOYER_RESTRICTION_RE.search(f"{elig_text} {rules_text}")
     if m_partner:
@@ -528,11 +558,22 @@ def _apply_unstop_verification(opp: Opportunity, details: dict[str, Any], raw_me
     elig_labels = [f.get("name", "") for f in filters if f.get("type") == "eligible" and f.get("name")]
     if elig_labels:
         opp.eligibility_reasons.append(f"Unstop eligibility tags: {', '.join(elig_labels)}")
-        if (
-            not NON_ENGLISH_SCRIPT_RE.search(text)
-            and any(lbl.lower() in ("all", "engineering students", "undergraduate", "college students", "students") for lbl in elig_labels)
-        ):
-            opp.international_accepted = "yes_india"
+
+    explicit_india_text = bool(
+        re.search(
+            r"\b(india|indian|all india|across india|national hackathon|national ai talent contest|iit |nit |anna university|tamil)\b",
+            text,
+            re.I,
+        )
+    )
+    explicit_intl_text = bool(
+        re.search(r"\b(worldwide|global|international|all countries|open to all countries)\b", text, re.I)
+    )
+    if not NON_ENGLISH_SCRIPT_RE.search(text) and (explicit_india_text or explicit_intl_text):
+        opp.international_accepted = "yes_india" if explicit_india_text else "yes"
+    elif opp.international_accepted not in ("no",):
+        opp.international_accepted = "unknown"
+        opp.eligibility_reasons.append("Generic Unstop tags do not independently confirm India/international residency")
 
     prizes = comp.get("overall_prizes") or raw_meta.get("prizes") or []
     if prizes and isinstance(prizes, list):
@@ -651,7 +692,10 @@ def _apply_devfolio_verification(opp: Opportunity, details: dict[str, Any]) -> N
             opp.eligibility_reasons.append(f"In-person event location: {loc}")
     opp.entry_fee = "Free (Devfolio public hackathon)"
     opp.fee_signal = "free_verified"
-    opp.international_accepted = "yes" if opp.online_status == "online" else "unknown"
+    if re.search(r"\b(worldwide|global|international|india|all countries)\b", f"{tagline} {desc}", re.I):
+        opp.international_accepted = "yes"
+    else:
+        opp.international_accepted = "unknown"
     opp.deliverables = _extract_deliverables(desc) or ["Working prototype, GitHub repository, and Devfolio submission"]
     opp.terms_and_ip = _extract_terms_and_ip(desc)
     opp.verification_status = "official_rules_verified"
@@ -669,7 +713,7 @@ def verify_and_classify(
     host = urlparse(opp.official_url or opp.url).netloc.lower()
 
     if fetch_official:
-        if host.endswith("devpost.com"):
+        if is_devpost_host(host):
             details = _fetch_devpost_details(opp.official_url or opp.url)
             _apply_devpost_verification(opp, details, meta)
         elif "unstop.com" in host and meta.get("id"):
@@ -684,7 +728,7 @@ def verify_and_classify(
     else:
         if "unstop.com" in host and meta:
             _apply_unstop_verification(opp, {"fetched": False}, meta)
-        elif host.endswith("devpost.com") and meta.get("invite_only"):
+        elif is_devpost_host(host) and meta.get("invite_only"):
             _apply_devpost_verification(opp, {"fetched": False}, meta)
 
     # Ensure deadline ISO & passed state are evaluated uniformly
@@ -734,6 +778,8 @@ def verify_and_classify(
             break
     if INDIA_EXCLUSION_RE.search(combined_text):
         disqualifiers.append("India is excluded in eligibility rules")
+    elif opp.international_accepted == "no":
+        disqualifiers.append("Official eligibility rules restrict participation outside India")
     m_age = HIGH_AGE_OR_DEGREE_RE.search(combined_text)
     if m_age:
         disqualifiers.append(f"Age/degree restriction excludes 18yo undergraduate ({m_age.group(0)})")

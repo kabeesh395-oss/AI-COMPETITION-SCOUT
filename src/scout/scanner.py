@@ -337,8 +337,6 @@ def _scan_unstop(source: dict[str, Any]) -> list[tuple[Opportunity, dict[str, An
                     eligibility.append("online/remote")
                 if min_t == 1 and "solo allowed (verify rules)" not in eligibility:
                     eligibility.append("solo allowed (verify rules)")
-                if "India" not in eligibility and region != "offline":
-                    eligibility.append("India")
                 iso, tz_lbl, _ = parse_deadline_datetime(str(end_dt), fallback_tz="+05:30 (IST)")
                 opp = Opportunity(
                     title=title[:240],
@@ -410,7 +408,7 @@ def _scan_devfolio(source: dict[str, Any]) -> list[tuple[Opportunity, dict[str, 
                     deadline_iso=iso,
                     deadline_timezone=tz_lbl,
                     online_status="online" if is_online else "in_person",
-                    international_accepted="yes" if is_online else "unknown",
+                    international_accepted="unknown",
                     verification_status="platform_listing",
                     notes=["Direct Devfolio listing; details verified via Devfolio API."],
                 )
