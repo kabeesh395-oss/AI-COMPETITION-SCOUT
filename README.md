@@ -3,12 +3,13 @@
 A free-first, approval-gated opportunity scout for student innovation competitions.
 
 ## What it does
-- Searches configured public RSS feeds and challenge directories.
-- Normalizes and deduplicates opportunities.
-- Scores relevance for STUDY-MATE, Career Hub, BENXAUTOMATION and Personal AI OS.
-- Extracts India/online/student/solo eligibility clues, fees and deadlines when present.
-- Exports JSON and Markdown reports with source links and verification status.
-- Includes a reusable agent skill at skills/competition-scout/SKILL.md.
+- Discovers open and upcoming competitions directly from public official APIs and challenge platforms (Devpost, Unstop, Devfolio, Zindi, DrivenData, AIcrowd) plus Google News RSS leads.
+- Normalizes and deduplicates opportunities across canonical URLs and titles.
+- Evaluates official rules, deadlines with timezones, fees, solo/team requirements, India/international eligibility, deliverables, and IP/publicity clauses for an 18-year-old B.Tech AI/ML student in India.
+- Classifies every lead into: `Verified opportunity`, `Needs eligibility confirmation`, `Not eligible`, `Deadline passed`, or `Suspicious/unverified`.
+- Grounds project recommendations (`STUDY-MATE`, `Career Hub`, `BENXAUTOMATION`, `Personal AI OS`) strictly in verified repository capabilities and generates 10-part application packs (registration link, eligibility, deadline, fee, project match & reasoning, required improvements, draft description, draft answers, pitch outline, submission checklist).
+- Exports `reports/latest.json` and `reports/latest.md`.
+- Includes a reusable agent skill at `skills/competition-scout/SKILL.md`.
 
 ## Quick start (Python 3.11+)
 ```bash
@@ -42,4 +43,4 @@ GitHub Actions is configured for 08:00 India Standard Time daily and manual disp
 The scout may discover, verify and draft. It must not create accounts, submit applications, upload personal data, pay fees, accept legal/publicity terms or contact organizers without fresh explicit approval for that exact action.
 
 ## Status
-Initial scaffold committed. Automated tests are included but have not yet been observed passing in GitHub Actions. Source coverage and extraction accuracy still require live validation.
+Tested locally on Python 3.11.9 with automated unit tests and live competition scans generating `reports/latest.md` and `reports/latest.json`. GitHub Actions workflow `.github/workflows/daily-scout.yml` validates tests, live scan execution, and report artifacts without paid APIs.
