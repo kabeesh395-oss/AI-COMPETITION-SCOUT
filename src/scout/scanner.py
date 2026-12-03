@@ -586,34 +586,65 @@ def scan_platforms() -> list[tuple[Opportunity, dict[str, Any]]]:
     return found
 
 
-def collect(
+def _dedup_entry(
+    reason: str, dropped: Opportunity, kept: Opportunity
+) -> dict[str, str]:
+    return {
+        "reason": reason,
+        "dropped_title": dropped.title,
+        "dropped_url": dropped.official_url or dropped.url,
+        "dropped_source": dropped.source,
+        "kept_title": kept.title,
+        "kept_url": kept.official_url or kept.url,
+        "kept_source": kept.source,
+    }
+
+
+def collect_with_stats(
     verify_official: bool = True,
     max_verify: int = 85,
     now: datetime | None = None,
-) -> list[Opportunity]:
-    """Discover, deduplicate, verify eligibility, and draft application packs."""
+) -> tuple[list[Opportunity], dict[str, Any]]:
+    """Discover, deduplicate, verify eligibility, draft packs, and return scan telemetry."""
     raw_pairs = scan_platforms() + _scan_html_with_meta() + _scan_rss_with_meta()
+    duplicate_records: list[dict[str, str]] = []
+    dup_by_url = 0
+    dup_by_title = 0
 
     # Deduplicate by canonical URL first, then normalized title
     by_url: dict[str, tuple[Opportunity, dict[str, Any]]] = {}
     for opp, meta in raw_pairs:
         key = canonicalize_url(opp.official_url or opp.url)
         existing = by_url.get(key)
-        if existing is None or (opp.score, opp.verification_status != "unverified") > (
+        if existing is None:
+            by_url[key] = (opp, meta)
+            continue
+        dup_by_url += 1
+        if (opp.score, opp.verification_status != "unverified") > (
             existing[0].score,
             existing[0].verification_status != "unverified",
         ):
+            duplicate_records.append(_dedup_entry("canonical_url", existing[0], opp))
             by_url[key] = (opp, meta)
+        else:
+            duplicate_records.append(_dedup_entry("canonical_url", opp, existing[0]))
 
     by_title: dict[str, tuple[Opportunity, dict[str, Any]]] = {}
     for opp, meta in by_url.values():
         tkey = _title_dedup_key(opp.title)
         existing = by_title.get(tkey)
-        if existing is None or (opp.verification_status != "unverified", opp.score) > (
+        if existing is None:
+            by_title[tkey] = (opp, meta)
+            continue
+        dup_by_title += 1
+        if (opp.verification_status != "unverified", opp.score) > (
             existing[0].verification_status != "unverified",
             existing[0].score,
         ):
+            duplicate_records.append(_dedup_entry("normalized_title", existing[0], opp))
             by_title[tkey] = (opp, meta)
+        else:
+            duplicate_records.append(_dedup_entry("normalized_title", opp, existing[0]))
 
     # Prioritize non-quiz platform items for polite official-page verification before quizzes
     candidates = sorted(
@@ -641,7 +672,7 @@ def collect(
         enrich_with_application_pack(opp)
         results.append(opp)
 
-    return sorted(
+    sorted_results = sorted(
         results,
         key=lambda x: (
             CLASSIFICATION_PRIORITY.get(x.classification, 0),
@@ -651,3 +682,22 @@ def collect(
         ),
         reverse=True,
     )
+    stats: dict[str, Any] = {
+        "raw_discovered": len(raw_pairs),
+        "duplicates_removed_by_url": dup_by_url,
+        "duplicates_removed_by_title": dup_by_title,
+        "duplicates_removed_total": dup_by_url + dup_by_title,
+        "unique_evaluated": len(sorted_results),
+        "duplicates": duplicate_records,
+    }
+    return sorted_results, stats
+
+
+def collect(
+    verify_official: bool = True,
+    max_verify: int = 85,
+    now: datetime | None = None,
+) -> list[Opportunity]:
+    """Discover, deduplicate, verify eligibility, and draft application packs."""
+    items, _ = collect_with_stats(verify_official=verify_official, max_verify=max_verify, now=now)
+    return items

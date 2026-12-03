@@ -679,3 +679,111 @@ def test_unstop_generic_tags_require_explicit_geo_evidence():
     verify_and_classify(opp_india, fetch_official=False, now=REF_NOW)
     assert opp_india.international_accepted == "yes_india"
     assert opp_india.classification == CLASSIFICATION_VERIFIED
+
+
+def test_write_reports_creates_buckets_history_diff_and_tracker(tmp_path):
+    from pathlib import Path
+
+    v_item = Opportunity(
+        title="OfEd Agent Engineering Hackathon 2026: Data, Evals & Optimisation",
+        url="https://unstop.com/hackathons/ofed-agent-engineering-hackathon-2026-data-evals-optimisation-build-and-measure-ai-agents-ofpeople-foundation-1840412",
+        official_url="https://unstop.com/hackathons/ofed-agent-engineering-hackathon-2026-data-evals-optimisation-build-and-measure-ai-agents-ofpeople-foundation-1840412",
+        source="Unstop Public Opportunities",
+        classification=CLASSIFICATION_VERIFIED,
+        eligibility_verified="Verified",
+        deadline_iso="2026-12-16T00:00:00+05:30",
+    )
+    expired_item = Opportunity(
+        title="Expired Hackathon",
+        url="https://example.org/expired",
+        official_url="https://example.org/expired",
+        source="Devpost",
+        classification=CLASSIFICATION_DEADLINE_PASSED,
+        eligibility_verified="Deadline passed",
+    )
+    unknown_item = Opportunity(
+        title="Unclear Residency Contest",
+        url="https://example.org/unclear",
+        official_url="https://example.org/unclear",
+        source="Unstop",
+        classification=CLASSIFICATION_NEEDS_CONFIRMATION,
+        eligibility_verified="Needs confirmation",
+    )
+    suspicious_item = Opportunity(
+        title="News Lead",
+        url="https://news.google.com/rss/articles/123",
+        official_url="https://news.google.com/rss/articles/123",
+        source="Google News",
+        classification=CLASSIFICATION_SUSPICIOUS,
+        eligibility_verified="Unverified",
+    )
+
+    tracked_file = Path(tmp_path) / "tracked.json"
+    tracked_file.write_text(
+        json.dumps(
+            [
+                {
+                    "id": "ofed",
+                    "title": "OfEd Agent Engineering Hackathon 2026",
+                    "url": "https://unstop.com/hackathons/ofed-agent-engineering-hackathon-2026-data-evals-optimisation-build-and-measure-ai-agents-ofpeople-foundation-1840412/?utm_source=test",
+                    "priority": "P1",
+                    "status": "prepping_offline",
+                    "deadline_iso": "2026-12-16T00:00:00+05:30",
+                    "deadline_label": "2026-12-16 00:00 IST",
+                    "repo_policy": "fresh_repo_required",
+                    "recommended_project": "Fresh Build",
+                    "required_work": "Prepare 1-page idea + 20-case eval spec.",
+                    "next_action": "Confirm faculty mentor.",
+                }
+            ]
+        ),
+        encoding="utf-8",
+    )
+
+    day1 = datetime(2026, 12, 2, 8, 0, tzinfo=timezone.utc)
+    day2 = datetime(2026, 12, 3, 8, 0, tzinfo=timezone.utc)
+
+    write_reports(
+        [expired_item, suspicious_item],
+        out_dir=tmp_path,
+        scan_stats={"raw_discovered": 3, "duplicates_removed_total": 1, "duplicates": [{"reason": "canonical_url"}]},
+        tracked_path=tracked_file,
+        scan_date=day1,
+    )
+    md_path, _ = write_reports(
+        [v_item, unknown_item, suspicious_item],
+        out_dir=tmp_path,
+        scan_stats={"raw_discovered": 4, "duplicates_removed_total": 1, "duplicates": [{"reason": "normalized_title"}]},
+        tracked_path=tracked_file,
+        scan_date=day2,
+    )
+
+    buckets_dir = tmp_path / "buckets"
+    assert json.loads((buckets_dir / "verified.json").read_text(encoding="utf-8"))[0]["title"].startswith("OfEd")
+    assert len(json.loads((buckets_dir / "needs_confirmation.json").read_text(encoding="utf-8"))) == 1
+    assert len(json.loads((buckets_dir / "suspicious_unverified.json").read_text(encoding="utf-8"))) == 1
+    assert json.loads((buckets_dir / "duplicates.json").read_text(encoding="utf-8"))[0]["reason"] == "normalized_title"
+
+    history_day2 = json.loads((tmp_path / "history" / "2026-12-03.json").read_text(encoding="utf-8"))
+    assert history_day2["diff_vs_previous"]["previous_snapshot"] == "2026-12-02.json"
+    assert len(history_day2["diff_vs_previous"]["newly_verified"]) == 1
+    assert len(history_day2["diff_vs_previous"]["new_opportunities"]) == 2
+
+    tracker_md = (tmp_path / "tracker.md").read_text(encoding="utf-8")
+    assert "OfEd Agent Engineering Hackathon 2026" in tracker_md
+    assert "Verified opportunity" in tracker_md
+    assert "12d left" in tracker_md
+    assert "Scan History Diff (vs `2026-12-02.json`)" in md_path.read_text(encoding="utf-8")
+
+
+def test_repo_tracked_competitions_config_is_valid():
+    from scout.report import DEFAULT_TRACKED_PATH, load_tracked_competitions
+
+    rows = load_tracked_competitions(DEFAULT_TRACKED_PATH)
+    assert len(rows) >= 5
+    for row in rows:
+        assert row["id"]
+        assert row["url"].startswith("https://")
+        assert row["deadline_iso"]
+        assert row["repo_policy"]
+        assert row["next_action"]
