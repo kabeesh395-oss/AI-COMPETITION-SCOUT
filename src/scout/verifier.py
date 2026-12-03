@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import re
-from datetime import datetime, time, timedelta, timezone, tzinfo
+from datetime import datetime, timedelta, timezone, tzinfo
 from typing import Any
 from urllib.parse import urljoin, urlparse
 
@@ -23,11 +23,16 @@ from .models import (
 HEADERS = {"User-Agent": "AI-Competition-Scout/0.2 (+https://github.com/kabeesh395-oss/AI-COMPETITION-SCOUT)"}
 TIMEOUT = 15
 
+_IST_TZ = timezone(timedelta(hours=5, minutes=30))
 TZ_INFOS: dict[str, tzinfo] = {
     "UTC": timezone.utc,
     "GMT": timezone.utc,
     "Z": timezone.utc,
-    "IST": timezone(timedelta(hours=5, minutes=30)),
+    "IST": _IST_TZ,
+    "+05:30": _IST_TZ,
+    "+0530": _IST_TZ,
+    "+05:30 (IST)": _IST_TZ,
+    "IST (+05:30)": _IST_TZ,
     "PST": timezone(timedelta(hours=-8)),
     "PDT": timezone(timedelta(hours=-7)),
     "EST": timezone(timedelta(hours=-5)),
@@ -82,7 +87,8 @@ RECAP_NEWS_RE = re.compile(
 DISQUALIFYING_COUNTRY_PATTERNS = [
     re.compile(
         r"\bopen (?:only )?to (?:legal )?residents of (?:the )?"
-        r"(united states|u\.s\.a?\.?|canada|uk|united kingdom|europe|european union|japan|australia|singapore|africa|south africa|nigeria|kenya)\b",
+        r"(united states|u\.s\.a?\.?|canada|uk|united kingdom|europe|european union|japan|australia|singapore|africa|south africa|nigeria|kenya)\b"
+        r"(?!\s*(?:,|and)\s*(?:international|worldwide|all|other|most)\b)",
         re.I,
     ),
     re.compile(
@@ -104,7 +110,55 @@ HIGH_AGE_OR_DEGREE_RE = re.compile(
     r"employees only|internal (?:company )?hackathon)\b",
     re.I,
 )
+PARTNER_OR_EMPLOYER_RESTRICTION_RE = re.compile(
+    r"(?:registered with the aws partner network|apn terms|authorized to act on behalf of an organization|"
+    r"employees of (?:an )?aws partner|partner organization only|registered business(?:es)? only|"
+    r"corporate entities only|authorized partner(?:s)? only)",
+    re.I,
+)
+GRADUATION_COHORT_RESTRICTION_RE = re.compile(
+    r"\b(?:class of 202[4-8]\b|graduating in 202[4-8]\b|"
+    r"final[- ]year (?:undergraduate|b\.?tech|b\.?e\.?|students?) only|"
+    r"pre-final[- ]year (?:undergraduate|students?) only|"
+    r"(?:3rd|third|4th|fourth)[- ]year (?:students?|undergraduates?) only)\b",
+    re.I,
+)
+HYBRID_OFFLINE_FINALE_RE = re.compile(
+    r"\b(?:offline grand finale|grand finale (?:live pitch showdown )?at\b|live screening at|"
+    r"held at [a-z0-9 ,.-]{2,40} campus|on-campus (?:finale|final|round|verification)|"
+    r"in-person (?:finale|final round)|pitch live .* offline)\b",
+    re.I,
+)
+SECONDARY_EMAIL_REG_RE = re.compile(
+    r"(?:actual registration (?:and confirmation )?(?:will take place |via |through )?email|"
+    r"official email with the actual registration link|after initial registration.*receive.*email.*actual registration|"
+    r"regarding (?:the )?actual registration|complete the actual registration)",
+    re.I,
+)
+FRESH_REPO_RE = re.compile(
+    r"(?:start a new repo|fresh repository|commit history is reviewed|we check the git commit history|"
+    r"all build code is written between|code must be written during|no pre-existing code|no pre-built)",
+    re.I,
+)
+EXPLICIT_PAID_FEE_RE = re.compile(
+    r"(?:registration|entry|application|participation)\s+fee\s*(?:of|is|:)?\s*(?:₹|rs\.?|inr|\$)\s*[1-9]\d*",
+    re.I,
+)
 NON_ENGLISH_SCRIPT_RE = re.compile(r"[\u3040-\u30ff\u4e00-\u9fff\uac00-\ud7af\u0400-\u04ff]")
+
+
+def _resolve_tzinfo(label: str) -> tzinfo | None:
+    if not label:
+        return None
+    upper = label.strip().upper()
+    if upper in TZ_INFOS:
+        return TZ_INFOS[upper]
+    m = re.match(r"^([+-])(\d{2}):?(\d{2})", upper)
+    if m:
+        sign = 1 if m.group(1) == "+" else -1
+        delta = timedelta(hours=int(m.group(2)), minutes=int(m.group(3)))
+        return timezone(sign * delta)
+    return None
 
 
 def extract_deadline_text(text: str) -> str:
@@ -124,10 +178,14 @@ def parse_deadline_datetime(deadline_str: str, fallback_tz: str = "") -> tuple[s
 
     raw = deadline_str.strip()
     tz_label = fallback_tz
-    tz_match = re.search(rf"\b(IST|UTC|GMT|PST|PDT|EST|EDT|CST|CDT|MST|MDT|CET|CEST|BST|JST|SGT|AEST)\b|([+-]\d{{2}}:?\d{{2}})|Z$", raw, re.I)
+    tz_match = re.search(
+        rf"\b(IST|UTC|GMT|PST|PDT|EST|EDT|CST|CDT|MST|MDT|CET|CEST|BST|JST|SGT|AEST)\b|([+-]\d{{2}}:?\d{{2}})|Z$",
+        raw,
+        re.I,
+    )
     if tz_match:
         tz_label = (tz_match.group(1) or tz_match.group(2) or "UTC").upper()
-        if tz_label == "+05:30" or tz_label == "+0530":
+        if tz_label in ("+05:30", "+0530"):
             tz_label = "+05:30 (IST)"
 
     normalized = raw.replace("@", " ")
@@ -142,15 +200,15 @@ def parse_deadline_datetime(deadline_str: str, fallback_tz: str = "") -> tuple[s
         dt = dt.replace(hour=23, minute=59, second=59)
 
     if dt.tzinfo is None:
-        if tz_label in TZ_INFOS:
-            dt = dt.replace(tzinfo=TZ_INFOS[tz_label])
+        resolved = _resolve_tzinfo(tz_label)
+        if resolved is not None:
+            dt = dt.replace(tzinfo=resolved)
         else:
             dt = dt.replace(tzinfo=timezone.utc)
             if not tz_label:
                 tz_label = "Unspecified (assumed UTC end-of-day)"
 
-    iso_str = dt.isoformat()
-    return iso_str, tz_label, None
+    return dt.isoformat(), tz_label, None
 
 
 def is_deadline_passed(iso_str: str, now: datetime | None = None) -> bool | None:
@@ -178,11 +236,7 @@ def _extract_deliverables(text: str) -> list[str]:
         ("Project write-up / documentation", r"\b(write-?up|description|documentation|readme|technical report)\b"),
         ("ML predictions / notebook / model", r"\b(submission\.csv|predictions|inference|model weights|notebook)\b"),
     ]
-    found: list[str] = []
-    for label, pat in checks:
-        if re.search(pat, text, re.I):
-            found.append(label)
-    return found
+    return [label for label, pat in checks if re.search(pat, text, re.I)]
 
 
 def _extract_terms_and_ip(text: str) -> str:
@@ -191,16 +245,34 @@ def _extract_terms_and_ip(text: str) -> str:
         notes.append("Entrant appears to retain IP ownership (verify full license grant in official rules)")
     elif re.search(r"\b(intellectual property|ip rights|ownership|license)\b", text, re.I):
         notes.append("Official rules contain IP/license clauses — review before submitting")
-    if re.search(r"\b(open[- ]source license|mit license|apache)\b", text, re.I):
-        notes.append("Open-source license mentioned in rules/requirements")
+    if re.search(r"\b(open[- ]source license|open[- ]source languages and tools|mit license|apache)\b", text, re.I):
+        notes.append("Open-source license/tooling requirement mentioned in rules")
     if re.search(r"\b(publicity|promotional|likeness|marketing)\b", text, re.I):
         notes.append("Publicity/promotional rights clause present — user approval required before accepting")
     return "; ".join(notes) if notes else "Not parsed — review official terms & IP before submitting"
 
 
+def _extract_prize_from_text(text: str) -> str:
+    m = re.search(
+        r"(?:prize pool(?: worth)?|cash prizes?(?: of| worth)?|prizes?\s*[:\-]?)\s*"
+        r"((?:₹|rs\.?|inr|\$|usd|eur|€)\s*[\d,]+(?:\s*(?:lakhs?|crore|cr|k))?(?:[^.\n]{0,80})?)",
+        text,
+        re.I,
+    )
+    if m:
+        return re.sub(r"\s+", " ", m.group(1)).strip(" .;,")[:180]
+    m_first = re.search(r"1st(?:\s*prize)?\s*[:\-–]\s*((?:₹|rs\.?|inr|\$)\s*[\d,]+)", text, re.I)
+    if m_first:
+        return f"1st prize {m_first.group(1)}"
+    return ""
+
+
 def _fetch_devpost_details(url: str) -> dict[str, Any]:
     """Fetch official Devpost challenge page and /rules page (read-only)."""
     info: dict[str, Any] = {"fetched": False}
+    parsed = urlparse(url)
+    if parsed.scheme not in ("http", "https") or not parsed.netloc.lower().endswith("devpost.com"):
+        return info
     try:
         main_res = requests.get(url, headers=HEADERS, timeout=TIMEOUT)
         if main_res.status_code != 200:
@@ -222,11 +294,13 @@ def _fetch_devpost_details(url: str) -> dict[str, Any]:
 
         rules_text = ""
         rules_url = urljoin(url.rstrip("/") + "/", "rules")
-        rules_res = requests.get(rules_url, headers=HEADERS, timeout=TIMEOUT)
-        if rules_res.status_code == 200:
-            rsoup = BeautifulSoup(rules_res.text, "html.parser")
-            r_el = rsoup.select_one("section.text-content") or rsoup.select_one("#rules") or rsoup.select_one("main")
-            rules_text = r_el.get_text(" ", strip=True)[:15000] if r_el else ""
+        rp = urlparse(rules_url)
+        if rp.scheme in ("http", "https") and rp.netloc.lower().endswith("devpost.com"):
+            rules_res = requests.get(rules_url, headers=HEADERS, timeout=TIMEOUT)
+            if rules_res.status_code == 200:
+                rsoup = BeautifulSoup(rules_res.text, "html.parser")
+                r_el = rsoup.select_one("section.text-content") or rsoup.select_one("#rules") or rsoup.select_one("main")
+                rules_text = r_el.get_text(" ", strip=True)[:15000] if r_el else ""
 
         combined = " ".join(part for part in (info_text, elig_text, desc_text, req_text, rules_text) if part)
         info["combined_text"] = combined
@@ -336,7 +410,10 @@ def _apply_devpost_verification(opp: Opportunity, details: dict[str, Any], raw_m
     if rules_text:
         opp.terms_and_ip = _extract_terms_and_ip(rules_text)
 
-    # Team size extraction from rules
+    if FRESH_REPO_RE.search(combined):
+        opp.fresh_repo_required = True
+        opp.notes.append("Official rules indicate fresh build/commit-history restriction.")
+
     team_match = re.search(r"teams?\s+(?:of\s+)?(?:up\s+to\s+|between\s+\d+\s*(?:and|to|-)\s*)?(\d+)", rules_text, re.I)
     solo_ok = bool(
         re.search(
@@ -352,7 +429,6 @@ def _apply_devpost_verification(opp: Opportunity, details: dict[str, Any], raw_m
     elif re.search(r"\bminimum\s+(?:of\s+)?(2|3|4)\s+members\b", rules_text, re.I):
         opp.team_requirement = "Team required (check minimum size)"
 
-    # Country / age checks
     if INDIA_EXCLUSION_RE.search(f"{elig_text} {rules_text}"):
         opp.international_accepted = "no"
         opp.eligibility_reasons.append("Official rules list India among excluded/ineligible jurisdictions")
@@ -364,6 +440,13 @@ def _apply_devpost_verification(opp: Opportunity, details: dict[str, Any], raw_m
         opp.international_accepted = "yes"
         opp.eligibility_reasons.append("Open internationally above legal age of majority (18 in India)")
 
+    m_partner = PARTNER_OR_EMPLOYER_RESTRICTION_RE.search(f"{elig_text} {rules_text}")
+    if m_partner:
+        opp.eligibility_reasons.append(f"Partner/employer restriction in rules: {m_partner.group(0)}")
+    m_cohort = GRADUATION_COHORT_RESTRICTION_RE.search(f"{elig_text} {rules_text}")
+    if m_cohort:
+        opp.eligibility_reasons.append(f"Graduation cohort restriction in rules: {m_cohort.group(0)}")
+
     if details.get("fetched"):
         opp.verification_status = "official_rules_verified"
 
@@ -371,12 +454,20 @@ def _apply_devpost_verification(opp: Opportunity, details: dict[str, Any], raw_m
 def _apply_unstop_verification(opp: Opportunity, details: dict[str, Any], raw_meta: dict[str, Any]) -> None:
     comp = details.get("competition") or raw_meta
     req = comp.get("regnRequirements") or raw_meta.get("regnRequirements") or {}
-    text = f"{opp.title} {opp.summary} {details.get('details_text', '')}"
+    details_text = details.get("details_text", "")
+    text = f"{opp.title} {opp.summary} {details_text}"
 
     is_paid = comp.get("paid") if "paid" in comp else raw_meta.get("isPaid")
-    if is_paid in (0, False, "0", None):
+    if EXPLICIT_PAID_FEE_RE.search(details_text):
+        opp.entry_fee = "Fee mentioned in competition details"
+        opp.fee_signal = "fee_mentioned_check_amount"
+        opp.eligibility_reasons.append("Paid registration fee mentioned in official details")
+    elif is_paid in (0, False, "0"):
         opp.entry_fee = "Free (₹0 verified via Unstop API)"
         opp.fee_signal = "free_verified"
+    elif is_paid is None:
+        opp.entry_fee = "Unknown — verify on Unstop"
+        opp.fee_signal = "unknown"
     else:
         opp.entry_fee = "Paid registration flagged by Unstop"
         opp.fee_signal = "fee_mentioned_check_amount"
@@ -384,7 +475,7 @@ def _apply_unstop_verification(opp: Opportunity, details: dict[str, Any], raw_me
 
     end_dt = req.get("end_regn_dt") or comp.get("end_date") or raw_meta.get("end_date")
     if end_dt:
-        iso, tz_lbl, _ = parse_deadline_datetime(str(end_dt), fallback_tz="+05:30 (IST)")
+        iso, tz_lbl, _ = parse_deadline_datetime(str(end_dt), fallback_tz="IST")
         if iso:
             opp.deadline_iso = iso
             opp.deadline_timezone = tz_lbl or "+05:30 (IST)"
@@ -394,7 +485,10 @@ def _apply_unstop_verification(opp: Opportunity, details: dict[str, Any], raw_me
     max_t = req.get("max_team_size")
     if min_t is not None and max_t is not None:
         if int(min_t) == 1 and int(max_t) == 1:
-            opp.team_requirement = "Solo only (1 member)"
+            if re.search(r"\b(gather your team|bring your team|team opportunity|team of \d+)\b", details_text, re.I):
+                opp.team_requirement = "Check Unstop rules (metadata says solo 1, description mentions team)"
+            else:
+                opp.team_requirement = "Solo only (1 member)"
         elif int(min_t) <= 1:
             opp.team_requirement = f"Solo allowed (1–{max_t} members)"
         else:
@@ -408,18 +502,36 @@ def _apply_unstop_verification(opp: Opportunity, details: dict[str, Any], raw_me
     elif region == "offline":
         opp.online_status = "in_person"
 
+    if opp.online_status != "in_person" and HYBRID_OFFLINE_FINALE_RE.search(details_text):
+        opp.online_status = "hybrid"
+        opp.eligibility_reasons.append("Hybrid / on-site finale or campus attendance component detected in details")
+
     if req.get("same_organisation") in (1, True):
         opp.eligibility_reasons.append("Restricted to students from the host organization only")
 
     if NON_ENGLISH_SCRIPT_RE.search(text):
         opp.eligibility_reasons.append("Listing contains non-English regional eligibility criteria (verify residency)")
 
-    # Extract filters & prizes
+    m_cohort = GRADUATION_COHORT_RESTRICTION_RE.search(details_text)
+    if m_cohort:
+        opp.eligibility_reasons.append(f"Graduation cohort restriction: {m_cohort.group(0)}")
+    m_partner = PARTNER_OR_EMPLOYER_RESTRICTION_RE.search(details_text)
+    if m_partner:
+        opp.eligibility_reasons.append(f"Partner/employer restriction: {m_partner.group(0)}")
+    if SECONDARY_EMAIL_REG_RE.search(details_text):
+        opp.eligibility_reasons.append("Secondary off-platform email registration step — verify final rules and fee")
+    if FRESH_REPO_RE.search(details_text):
+        opp.fresh_repo_required = True
+        opp.notes.append("Official rules require a fresh repository/commit history written during the build window.")
+
     filters = comp.get("filters") or raw_meta.get("filters") or []
     elig_labels = [f.get("name", "") for f in filters if f.get("type") == "eligible" and f.get("name")]
     if elig_labels:
         opp.eligibility_reasons.append(f"Unstop eligibility tags: {', '.join(elig_labels)}")
-        if any(lbl.lower() in ("all", "engineering students", "undergraduate", "college students", "students") for lbl in elig_labels):
+        if (
+            not NON_ENGLISH_SCRIPT_RE.search(text)
+            and any(lbl.lower() in ("all", "engineering students", "undergraduate", "college students", "students") for lbl in elig_labels)
+        ):
             opp.international_accepted = "yes_india"
 
     prizes = comp.get("overall_prizes") or raw_meta.get("prizes") or []
@@ -432,6 +544,8 @@ def _apply_unstop_verification(opp: Opportunity, details: dict[str, Any], raw_me
                     p_strs.append(str(amt))
         if p_strs:
             opp.prizes = ", ".join(p_strs)
+    if not opp.prizes and details_text:
+        opp.prizes = _extract_prize_from_text(details_text)
 
     delivs = _extract_deliverables(text)
     if delivs:
@@ -439,6 +553,22 @@ def _apply_unstop_verification(opp: Opportunity, details: dict[str, Any], raw_me
     opp.terms_and_ip = _extract_terms_and_ip(text)
     if details.get("fetched"):
         opp.verification_status = "official_rules_verified"
+
+
+def _extract_zindi_rules_text(rules_field: Any) -> str:
+    if isinstance(rules_field, dict):
+        if isinstance(rules_field.get("content_text"), str) and rules_field["content_text"].strip():
+            return rules_field["content_text"].strip()
+        content = rules_field.get("content")
+        blocks = content.get("blocks") if isinstance(content, dict) else rules_field.get("blocks")
+        if isinstance(blocks, list):
+            return " ".join(str(b.get("text", "")).strip() for b in blocks if isinstance(b, dict) and b.get("text"))
+        if isinstance(rules_field.get("content_html"), str):
+            return BeautifulSoup(rules_field["content_html"], "html.parser").get_text(" ", strip=True)
+        return ""
+    if isinstance(rules_field, str):
+        return BeautifulSoup(rules_field, "html.parser").get_text(" ", strip=True)
+    return ""
 
 
 def _apply_zindi_verification(opp: Opportunity, details: dict[str, Any]) -> None:
@@ -454,21 +584,48 @@ def _apply_zindi_verification(opp: Opportunity, details: dict[str, Any]) -> None
             opp.deadline_iso = iso
             opp.deadline_timezone = tz_lbl or "UTC"
             opp.deadline_signal = f"{iso[:16].replace('T', ' ')} {opp.deadline_timezone}"
+
     opp.online_status = "online"
     opp.entry_fee = "Free (Zindi open ML competition)"
     opp.fee_signal = "free_verified"
-    opp.team_requirement = "Solo or team allowed" if data.get("allow_teams", True) else "Solo only"
     if data.get("reward"):
         opp.prizes = str(data["reward"])
+
     country = (data.get("country") or "").strip()
     desc = BeautifulSoup(data.get("description") or "", "html.parser").get_text(" ", strip=True)
-    opp.summary = (data.get("subtitle") or desc)[:1200] or opp.summary
+    rules_text = _extract_zindi_rules_text(data.get("rules"))
+    combined = " ".join(part for part in (data.get("subtitle") or "", desc, rules_text) if part)
+    opp.summary = (data.get("subtitle") or desc or rules_text)[:1200] or opp.summary
+
+    m_team = re.search(r"team size\s*:\s*max team size of\s*(\d+)", rules_text, re.I)
+    if m_team:
+        opp.team_requirement = f"Solo allowed (1–{m_team.group(1)} members)"
+    elif re.search(r"\bindividual(?:s)? only\b", rules_text, re.I):
+        opp.team_requirement = "Solo only"
+    else:
+        opp.team_requirement = "Solo or team allowed" if data.get("allow_teams", True) else "Solo only"
+
+    m_who = re.search(r"who can compete\s*:\s*([^.\n]+(?:\.[^.\n]+)?)", rules_text, re.I)
+    who_text = m_who.group(1).strip() if m_who else ""
     if country and country.lower() not in ("global", "worldwide", "international", ""):
         opp.eligibility_reasons.append(f"Zindi regional focus: {country} — verify country eligibility in rules")
+        opp.international_accepted = "unknown"
+    elif who_text:
+        if any(pat.search(who_text) for pat in DISQUALIFYING_COUNTRY_PATTERNS) or INDIA_EXCLUSION_RE.search(who_text):
+            opp.international_accepted = "no"
+            opp.eligibility_reasons.append(f"Zindi rules restrict eligibility: {who_text}")
+        elif re.search(r"\b(open to all|international jurisdictions|worldwide|global)\b", who_text, re.I):
+            opp.international_accepted = "yes"
+            opp.eligibility_reasons.append(f"Zindi rules: {who_text}")
+        else:
+            opp.international_accepted = "unknown"
+            opp.eligibility_reasons.append(f"Verify Zindi eligibility clause: {who_text}")
     else:
-        opp.international_accepted = "yes"
-    opp.deliverables = _extract_deliverables(desc) or ["ML model submission / predictions CSV"]
-    opp.terms_and_ip = _extract_terms_and_ip(desc)
+        opp.international_accepted = "unknown"
+        opp.eligibility_reasons.append("Zindi eligibility rules block is empty — confirm country rules manually")
+
+    opp.deliverables = _extract_deliverables(combined) or ["ML model submission / predictions CSV"]
+    opp.terms_and_ip = _extract_terms_and_ip(combined)
     opp.verification_status = "official_rules_verified"
 
 
@@ -548,6 +705,8 @@ def verify_and_classify(
             opp.entry_fee,
         ]
     )
+    if not opp.fresh_repo_required and FRESH_REPO_RE.search(combined_text):
+        opp.fresh_repo_required = True
 
     # 1) Deadline passed check
     passed = is_deadline_passed(opp.deadline_iso, now=now)
@@ -578,6 +737,12 @@ def verify_and_classify(
     m_age = HIGH_AGE_OR_DEGREE_RE.search(combined_text)
     if m_age:
         disqualifiers.append(f"Age/degree restriction excludes 18yo undergraduate ({m_age.group(0)})")
+    m_partner = PARTNER_OR_EMPLOYER_RESTRICTION_RE.search(combined_text)
+    if m_partner:
+        disqualifiers.append(f"Partner/employer restriction excludes independent student ({m_partner.group(0)})")
+    m_cohort = GRADUATION_COHORT_RESTRICTION_RE.search(combined_text)
+    if m_cohort:
+        disqualifiers.append(f"Graduation cohort restriction ({m_cohort.group(0)})")
     if NON_ENGLISH_SCRIPT_RE.search(opp.title + " " + opp.summary):
         disqualifiers.append("Non-English local competition (likely regional residency requirement)")
     if opp.online_status == "in_person" and "india" not in combined_text.lower():
@@ -601,12 +766,22 @@ def verify_and_classify(
     has_deadline = bool(opp.deadline_iso) or opp.deadline_signal not in ("unknown", "not_found_verify_official_rules")
     is_free = opp.fee_signal in ("free_verified", "appears_free_verify_official_rules")
     intl_ok = opp.international_accepted in ("yes", "yes_india")
-    online_ok = opp.online_status in ("online", "hybrid")
+    fully_online = opp.online_status == "online"
+    has_secondary_reg = any("secondary off-platform email registration" in r.lower() for r in opp.eligibility_reasons)
+    has_team_mismatch = "metadata says solo 1, description mentions team" in opp.team_requirement.lower()
 
-    if opp.verification_status == "official_rules_verified" and has_deadline and is_free and intl_ok and online_ok:
+    if (
+        opp.verification_status == "official_rules_verified"
+        and has_deadline
+        and is_free
+        and intl_ok
+        and fully_online
+        and not has_secondary_reg
+        and not has_team_mismatch
+    ):
         opp.classification = CLASSIFICATION_VERIFIED
         opp.eligibility_verified = (
-            f"Verified eligible for 18yo Indian B.Tech student | {opp.online_status.title()} | {opp.team_requirement}"
+            f"Verified eligible for 18yo Indian B.Tech student | Online | {opp.team_requirement}"
         )
     else:
         opp.classification = CLASSIFICATION_NEEDS_CONFIRMATION
@@ -617,8 +792,14 @@ def verify_and_classify(
             missing.append("deadline & timezone")
         if not intl_ok:
             missing.append("India/international eligibility")
-        if not online_ok:
+        if opp.online_status == "hybrid":
+            missing.append("hybrid/on-site finale travel feasibility")
+        elif not fully_online:
             missing.append("online/remote participation")
+        if has_secondary_reg:
+            missing.append("secondary email registration terms")
+        if has_team_mismatch:
+            missing.append("solo vs team rule mismatch")
         opp.eligibility_verified = (
             f"Needs confirmation ({', '.join(missing)})" if missing else "Needs final confirmation on official rules page"
         )

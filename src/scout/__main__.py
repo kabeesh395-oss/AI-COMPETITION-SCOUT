@@ -19,8 +19,8 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument(
         "--max-verify",
         type=int,
-        default=55,
-        help="Maximum number of official competition pages to fetch during verification (default: 55).",
+        default=85,
+        help="Maximum number of official competition pages to fetch during verification (default: 85).",
     )
     parser.add_argument(
         "--out-dir",

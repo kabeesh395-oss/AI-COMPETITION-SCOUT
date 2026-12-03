@@ -86,9 +86,9 @@ def _title_dedup_key(title: str) -> str:
     return cleaned
 
 
-def _infer_category(text: str) -> str:
+def _infer_category(text: str, url: str = "") -> str:
     low = text.lower()
-    if re.search(r"\bquiz\b", low) and "hackathon" not in low:
+    if "/quiz/" in url.lower() or (re.search(r"\bquiz(?:off)?\b", low) and "hackathon" not in low):
         return "AI/ML Quiz"
     if any(k in low for k in ("startup", "entrepreneur", "pitch", "founder", "venture")):
         return "Startup & Entrepreneurship"
@@ -163,7 +163,7 @@ def _make(
         url=url,
         official_url=url,
         source=source,
-        category=_infer_category(text),
+        category=_infer_category(text, url),
         summary=summary[:1200],
         published=published,
         discovered_at=datetime.now(timezone.utc).isoformat(),
@@ -178,12 +178,6 @@ def _make(
         international_accepted=intl,
         notes=["Discovery lead; verify eligibility, fee, deadline, and terms on the official organizer page."],
     )
-
-
-def _wrap(opp: Opportunity | None, raw_meta: dict[str, Any] | None = None) -> tuple[Opportunity, dict[str, Any]] | None:
-    if opp is None:
-        return None
-    return opp, (raw_meta or {})
 
 
 def scan_rss() -> list[Opportunity]:
@@ -235,6 +229,8 @@ def _scan_html_with_meta() -> list[tuple[Opportunity, dict[str, Any]]]:
                 if not COMPETITION_TERMS.search(title):
                     continue
                 url = urljoin(source["url"], anchor.get("href", ""))
+                if not url.startswith(("http://", "https://")):
+                    continue
                 context = anchor.parent.get_text(" ", strip=True) if anchor.parent else ""
                 item = _make(title, url, source["name"], context, allow_recap_filter=False)
                 if item:
@@ -275,7 +271,7 @@ def _scan_devpost(source: dict[str, Any]) -> list[tuple[Opportunity, dict[str, A
                     official_url=url,
                     organizer=org,
                     source=source.get("name", "Devpost Public Hackathons"),
-                    category=_infer_category(text),
+                    category=_infer_category(text, url),
                     summary=summary[:1200],
                     discovered_at=datetime.now(timezone.utc).isoformat(),
                     score=min(100, score + 10),
@@ -341,7 +337,7 @@ def _scan_unstop(source: dict[str, Any]) -> list[tuple[Opportunity, dict[str, An
                     eligibility.append("online/remote")
                 if min_t == 1 and "solo allowed (verify rules)" not in eligibility:
                     eligibility.append("solo allowed (verify rules)")
-                if "India" not in eligibility:
+                if "India" not in eligibility and region != "offline":
                     eligibility.append("India")
                 iso, tz_lbl, _ = parse_deadline_datetime(str(end_dt), fallback_tz="+05:30 (IST)")
                 opp = Opportunity(
@@ -350,7 +346,7 @@ def _scan_unstop(source: dict[str, Any]) -> list[tuple[Opportunity, dict[str, An
                     official_url=seo_url,
                     organizer=org,
                     source=source.get("name", "Unstop Public Opportunities"),
-                    category=_infer_category(text),
+                    category=_infer_category(text, seo_url),
                     summary=summary[:1200],
                     discovered_at=datetime.now(timezone.utc).isoformat(),
                     score=min(100, score + (10 if not item.get("isPaid") else 0)),
@@ -489,7 +485,7 @@ def _scan_drivendata(source: dict[str, Any]) -> list[tuple[Opportunity, dict[str
             if "/search" in href or href.rstrip("/") == "/competitions":
                 continue
             full_url = urljoin(source["url"], href)
-            if full_url in seen_urls:
+            if not full_url.startswith(("http://", "https://")) or full_url in seen_urls:
                 continue
             seen_urls.add(full_url)
             title = anchor.get_text(" ", strip=True)
@@ -540,7 +536,7 @@ def _scan_aicrowd(source: dict[str, Any]) -> list[tuple[Opportunity, dict[str, A
             if not title or re.search(r"^(?:phase|round|final|final-evaluations)\b|:?\s*completed$|leaderboard", title, re.I):
                 continue
             full_url = urljoin(source["url"], anchor.get("href", ""))
-            if full_url in seen:
+            if not full_url.startswith(("http://", "https://")) or full_url in seen:
                 continue
             seen.add(full_url)
             context = anchor.parent.parent.get_text(" ", strip=True) if anchor.parent and anchor.parent.parent else title
@@ -594,7 +590,7 @@ def scan_platforms() -> list[tuple[Opportunity, dict[str, Any]]]:
 
 def collect(
     verify_official: bool = True,
-    max_verify: int = 55,
+    max_verify: int = 85,
     now: datetime | None = None,
 ) -> list[Opportunity]:
     """Discover, deduplicate, verify eligibility, and draft application packs."""
@@ -621,10 +617,15 @@ def collect(
         ):
             by_title[tkey] = (opp, meta)
 
-    # Sort highest-potential non-RSS items first before polite official-page verification
+    # Prioritize non-quiz platform items for polite official-page verification before quizzes
     candidates = sorted(
         by_title.values(),
-        key=lambda pair: (pair[0].verification_status != "unverified", pair[0].score),
+        key=lambda pair: (
+            pair[0].verification_status != "unverified",
+            pair[0].category != "AI/ML Quiz",
+            pair[0].online_status != "in_person",
+            pair[0].score,
+        ),
         reverse=True,
     )
 
@@ -646,6 +647,7 @@ def collect(
         results,
         key=lambda x: (
             CLASSIFICATION_PRIORITY.get(x.classification, 0),
+            x.category != "AI/ML Quiz",
             x.score,
             x.published,
         ),

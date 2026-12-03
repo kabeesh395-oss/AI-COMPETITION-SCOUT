@@ -4,7 +4,7 @@
       "name": "Devpost Public Online Hackathons",
       "kind": "devpost",
       "url": "https://devpost.com/api/hackathons?open_to[]=public&status[]=open&status[]=upcoming&order_by=deadline",
-      "pages": 3
+      "pages": 5
     },
     {
       "name": "Unstop Public Opportunities",

@@ -24,6 +24,22 @@ def test_no_substring_false_positives_for_ai_or_studymate():
     assert "Personal AI OS" in gaming_matches
     assert "STUDY-MATE" not in gaming_matches
 
+    # Non-AI 3D CAD / Energy / HealthTech startup events must not falsely match Personal AI OS or STUDY-MATE
+    _, cad_matches, _ = _score("Zero-G Hacks — Free 72-Hour Online 3D CAD & Slicer Hackathon")
+    assert cad_matches == []
+
+    _, summit_matches, _ = _score("Ignite Summit 2027: HealthTech, B2B SaaS, FinTech for students")
+    assert "STUDY-MATE" not in summit_matches
+    assert "Personal AI OS" not in summit_matches
+
+    # "Machine Learning" must not falsely match STUDY-MATE's "learning" term
+    _, ml_matches, _ = _score("Kiroween 2026 Themes: Machine Learning/AI, Open Ended")
+    assert "STUDY-MATE" not in ml_matches
+    assert "Personal AI OS" in ml_matches
+
+    _, study_matches, _ = _score("Personalized learning assistant hackathon")
+    assert "STUDY-MATE" in study_matches
+
 
 def test_fee_signal_does_not_claim_unknown_is_free():
     assert _fee("Open innovation challenge for students") == "unknown"

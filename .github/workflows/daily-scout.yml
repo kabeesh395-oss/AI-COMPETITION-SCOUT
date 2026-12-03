@@ -27,7 +27,7 @@ jobs:
       - name: Run tests
         run: pytest -v
       - name: Scan competitions
-        run: python -m scout --max-verify 55
+        run: python -m scout --max-verify 85
       - name: Verify generated reports
         run: |
           python -c '

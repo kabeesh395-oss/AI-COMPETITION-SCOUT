@@ -1,4 +1,4 @@
-"""Verified applicant profile and GitHub repository-grounded project catalog."""
+"""Verified applicant profile and public GitHub repository-grounded project catalog."""
 
 from __future__ import annotations
 
@@ -27,7 +27,7 @@ USER_PROFILE = {
 
 @dataclass(frozen=True)
 class ProjectProfile:
-    """Repository-verified summary of one of the user's existing projects."""
+    """Repository-verified summary of one of the user's existing public projects."""
 
     name: str
     repo_url: str
@@ -69,16 +69,13 @@ PROJECTS: dict[str, ProjectProfile] = {
             "study",
             "exam",
             "flashcard",
-            "quiz",
             "literacy",
             "tutor",
             "classroom",
-            "academic",
-            "campus",
-            "k-12",
             "curriculum",
+            "k-12",
         ),
-        supporting_terms=("mobile", "android", "kotlin", "gemini", "knowledge", "notes", "academic"),
+        supporting_terms=("quiz", "academic", "notes", "android", "kotlin", "gemini"),
         best_categories=("EdTech", "Student Innovation", "AI/ML", "Project Showcase"),
     ),
     "Career Hub": ProjectProfile(
@@ -116,7 +113,7 @@ PROJECTS: dict[str, ProjectProfile] = {
             "talent",
             "hrtech",
         ),
-        supporting_terms=("productivity", "web", "react", "typescript", "full-stack", "startup"),
+        supporting_terms=("productivity", "react", "typescript", "full-stack"),
         best_categories=("CareerTech", "Startup & Entrepreneurship", "Software Development", "AI/ML"),
     ),
     "BENXAUTOMATION": ProjectProfile(
@@ -133,7 +130,7 @@ PROJECTS: dict[str, ProjectProfile] = {
             "Mathematical MotionValidator that measures inter-frame pixel deltas to reject static slideshows",
             "Story-to-animation pipeline with neural TTS (edge-tts), burned .srt/.vtt subtitles, i18n registry, and deterministic offline story catalog",
             "Podcast-to-Shorts AutoClip worker (Faster-Whisper transcription, Ollama highlight selection, FFmpeg 9:16 rendering) with private-upload and rights gates",
-            "Production engineering setup: MIT license, Ruff linting, CodeRabbit config, GitHub Actions CI (Python 3.11/3.12), and 40+ pytest test files",
+            "Production engineering setup: MIT license, Ruff linting, CodeRabbit config, GitHub Actions CI (Python 3.11/3.12), and 41 pytest test files",
         ),
         verified_gaps=(
             "Media rendering and FFmpeg-marked tests require FFmpeg/FFprobe installed on the host machine",
@@ -147,76 +144,66 @@ PROJECTS: dict[str, ProjectProfile] = {
             "youtube",
             "shorts",
             "reel",
-            "film",
+            "short film",
             "animation",
             "podcast",
             "audio",
             "speech",
             "subtitle",
             "dubbing",
-            "multimodal",
             "generative media",
-            "creative",
         ),
-        supporting_terms=("content", "storytelling", "ffmpeg", "python", "automation", "open source"),
+        supporting_terms=("storytelling", "ffmpeg", "multimodal", "creative"),
         best_categories=("CreatorTech", "Open Source", "AI/ML", "Automation"),
     ),
     "Personal AI OS": ProjectProfile(
         name="Personal AI OS",
         repo_url="https://github.com/kabeesh395-oss/automation",
-        domain="Personal AI agent orchestration, workflow automation, and approval-gated execution",
-        tech_stack="Python 3.11 + FastAPI + JSON memory (KABEESH-PERSONAL-INTELLIGENCE & AI-COMPETITION-SCOUT); Node.js 20+ JARVIS orchestrator + Playwright",
+        domain="Agentic AI orchestration, workflow automation, and approval-gated tooling",
+        tech_stack="Node.js 20+ JARVIS orchestrator + Playwright (github.com/kabeesh395-oss/automation); Python 3.11 competition scout (github.com/kabeesh395-oss/AI-COMPETITION-SCOUT)",
         verified_summary=(
-            "Approval-gated personal AI operating system ecosystem combining multi-agent orchestration "
-            "(github.com/kabeesh395-oss/automation), Python competition discovery (AI-COMPETITION-SCOUT), "
-            "and a local FastAPI personal executive agent with 3-layer memory and strict human-approval gates."
+            "Public multi-agent automation ecosystem combining the Node.js JARVIS software-development orchestrator "
+            "(github.com/kabeesh395-oss/automation) and the Python AI Competition Scout agent "
+            "(github.com/kabeesh395-oss/AI-COMPETITION-SCOUT) with strict human-approval boundaries."
         ),
         verified_features=(
-            "JARVIS multi-agent software orchestration workspace (github.com/kabeesh395-oss/automation) with protocol validation and Playwright web/backend/Android acceptance tests",
-            "AI Competition Scout (github.com/kabeesh395-oss/AI-COMPETITION-SCOUT): automated opportunity discovery, eligibility evaluation, and application drafting with strict approval boundaries",
-            "Local Personal Intelligence OS engine: FastAPI backend, 3-layer JSON memory (profile, goals, decisions, progress), needs discovery, multi-criteria decision ranking, and SafeExecutor approval matrix",
+            "JARVIS multi-agent software orchestration workspace (github.com/kabeesh395-oss/automation) with protocol validation (core/protocol/validator.js), Node tests, and Playwright web/backend/Android acceptance suites",
+            "AI Competition Scout (github.com/kabeesh395-oss/AI-COMPETITION-SCOUT): automated official competition discovery, eligibility verification, and repo-grounded application drafting",
+            "Explicit approval-gated safety policy preventing autonomous external submissions, account logins, fee payments, or legal term acceptance",
         ),
         verified_gaps=(
             "github.com/kabeesh395-oss/automation currently lacks a public README.md and uses feature/jarvis-init as its default branch — merge/document main branch",
-            "The Python FastAPI Personal Intelligence OS is currently local-only — publish a clean public repo with CI and zero personal data before entering open-source or agent competitions",
-            "Prepare an interactive end-to-end demo video showing safe approval-gated tool execution and real benchmark tasks",
+            "Any separate local-only personal executive prototype is unpublished — do not reference unpublished local code in public submissions unless published with verified tests and documentation",
+            "Record an end-to-end demo video showing reproducible test runs and approval-gated agent workflows",
         ),
         strong_terms=(
             "agent",
+            "agents",
             "agentic",
-            "autonomous",
+            "multi-agent",
             "orchestration",
-            "workflow",
+            "autonomous",
+            "workflow automation",
+            "mcp",
+            "evals",
+            "guardrails",
+            "copilot",
+            "developer tool",
+            "devtools",
+        ),
+        supporting_terms=(
+            "artificial intelligence",
+            "ai",
             "automation",
             "assistant",
-            "copilot",
-            "mcp",
             "llm",
             "genai",
             "generative ai",
             "rag",
-            "developer tool",
-            "devtools",
-            "forge",
-            "extension",
-            "productivity",
             "ai safety",
-            "safety",
+            "forge",
         ),
-        supporting_terms=(
-            "artificial intelligence",
-            "machine learning",
-            "ai",
-            "ml",
-            "open source",
-            "startup",
-            "innovation",
-            "hackathon",
-            "software",
-            "python",
-            "fastapi",
-        ),
-        best_categories=("AI/ML", "Automation", "Open Source", "Startup & Entrepreneurship", "Hackathon"),
+        best_categories=("AI/ML", "Automation", "Open Source", "Hackathon"),
     ),
 }
 
@@ -224,6 +211,11 @@ PROJECTS: dict[str, ProjectProfile] = {
 def compile_term_pattern(term: str) -> re.Pattern[str]:
     """Compile a boundary-aware regex for a project or eligibility keyword."""
     escaped = re.escape(term.lower())
+    if term.lower() == "learning":
+        return re.compile(
+            r"(?<!machine\s)(?<!deep\s)(?<!reinforcement\s)(?<!transfer\s)(?<!federated\s)(?<![a-z0-9])learning(?![a-z0-9])",
+            re.I,
+        )
     return re.compile(rf"(?<![a-z0-9]){escaped}(?![a-z0-9])", re.I)
 
 

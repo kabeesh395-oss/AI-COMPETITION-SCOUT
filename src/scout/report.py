@@ -19,6 +19,14 @@ ROOT = Path(__file__).resolve().parents[2]
 OUT = ROOT / "reports"
 
 
+def _safe_md_text(value: str) -> str:
+    return value.replace("\r", " ").replace("\n", " ").replace("[", "\\[").replace("]", "\\]").strip()
+
+
+def _safe_md_url(url: str) -> str:
+    return url.replace(" ", "%20").replace("(", "%28").replace(")", "%29").strip()
+
+
 def _format_deadline(item: Opportunity) -> str:
     if item.deadline_timezone and item.deadline_timezone not in item.deadline_signal:
         return f"{item.deadline_signal} ({item.deadline_timezone})"
@@ -27,15 +35,17 @@ def _format_deadline(item: Opportunity) -> str:
 
 def _render_actionable_entry(index: int, item: Opportunity) -> list[str]:
     pack = item.application_pack or {}
-    link = item.official_url or item.url
+    link = _safe_md_url(item.official_url or item.url)
+    title = _safe_md_text(item.title)
     answers = pack.get("draft_application_answers") or {}
     pitch = pack.get("pitch_outline") or []
     checklist = pack.get("submission_checklist") or []
     improvements = item.required_improvements or pack.get("required_improvements") or []
+    fresh_tag = " | **Fresh Repo Required**" if item.fresh_repo_required else ""
 
     lines = [
-        f"### {index}. [{item.title}]({link})",
-        f"- **Classification:** `{item.classification}` | **Score:** {item.score}/100 | **Category:** {item.category or 'General'} | **Source:** {item.source}",
+        f"### {index}. [{title}]({link})",
+        f"- **Classification:** `{item.classification}` | **Score:** {item.score}/100 | **Category:** {item.category or 'General'} | **Source:** {item.source}{fresh_tag}",
         f"1. **Official registration link:** {link}",
         f"2. **Verified eligibility:** {item.eligibility_verified} (International: `{item.international_accepted}`, Mode: `{item.online_status}`, Team: `{item.team_requirement}`)",
         f"3. **Deadline with timezone:** {_format_deadline(item)}" + (f" (ISO: `{item.deadline_iso}`)" if item.deadline_iso else ""),
@@ -56,8 +66,11 @@ def _render_actionable_entry(index: int, item: Opportunity) -> list[str]:
         label = q_key.split("_", 1)[-1].replace("_", " ").title()
         lines.append(f"   - **{label}:** {ans}")
     lines.append("9. **Pitch outline:**")
-    for bullet in pitch:
-        lines.append(f"   - {bullet}")
+    if pitch:
+        for bullet in pitch:
+            lines.append(f"   - {bullet}")
+    else:
+        lines.append("   - N/A (not required for this format)")
     lines.append("10. **Submission checklist:**")
     for step in checklist:
         lines.append(f"   - {step}")
@@ -136,9 +149,10 @@ def write_reports(items: list[Opportunity], out_dir: Path | None = None) -> tupl
             lines.append("- None.\n")
             continue
         for item in bucket[:25]:
-            link = item.official_url or item.url
+            link = _safe_md_url(item.official_url or item.url)
+            title = _safe_md_text(item.title)
             lines.append(
-                f"- [{item.title}]({link}) — *{item.source}* | Deadline: `{_format_deadline(item)}` | Reason: {item.eligibility_verified}"
+                f"- [{title}]({link}) — *{item.source}* | Deadline: `{_format_deadline(item)}` | Reason: {item.eligibility_verified}"
             )
         if len(bucket) > 25:
             lines.append(f"- _...and {len(bucket) - 25} more in `reports/latest.json`._")

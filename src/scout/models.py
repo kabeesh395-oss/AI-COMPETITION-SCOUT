@@ -50,6 +50,7 @@ class Opportunity:
     prizes: str = ""
     deliverables: list[str] = field(default_factory=list)
     terms_and_ip: str = ""
+    fresh_repo_required: bool = False
     recommended_project: str = ""
     project_reasoning: str = ""
     required_improvements: list[str] = field(default_factory=list)
