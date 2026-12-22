@@ -268,7 +268,11 @@ def write_tracker_report(
             "priority": entry.get("priority", "-"),
             "title": entry.get("title", "Untitled"),
             "url": url,
-            "deadline_label": entry.get("deadline_label") or entry.get("deadline_iso", "unknown"),
+            "deadline_label": (
+                dl_iso if live and live.deadline_iso and dl_iso != entry.get("deadline_iso")
+                else entry.get("deadline_label") or dl_iso or "unknown"
+            ),
+            "deadline_source": "live_scan" if live and live.deadline_iso else "tracked_entry",
             "window": window,
             "live_classification": live_cls,
             "status": entry.get("status", "tracked"),

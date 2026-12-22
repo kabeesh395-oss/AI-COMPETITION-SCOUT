@@ -163,6 +163,8 @@ def _resolve_tzinfo(label: str) -> tzinfo | None:
     m = re.match(r"^([+-])(\d{2}):?(\d{2})", upper)
     if m:
         sign = 1 if m.group(1) == "+" else -1
+        if int(m.group(2)) > 23 or int(m.group(3)) > 59:
+            return None
         delta = timedelta(hours=int(m.group(2)), minutes=int(m.group(3)))
         return timezone(sign * delta)
     return None
@@ -809,8 +811,13 @@ def verify_and_classify(
         return opp
 
     # 4) Verified opportunity vs Needs eligibility confirmation
-    has_deadline = bool(opp.deadline_iso) or opp.deadline_signal not in ("unknown", "not_found_verify_official_rules")
-    is_free = opp.fee_signal in ("free_verified", "appears_free_verify_official_rules")
+    # A raw string, assumed UTC, or an inferred zero fee is insufficient evidence.
+    has_deadline = (
+        passed is False
+        and bool(re.search(r"(?:Z|[+-]\d{2}:?\d{2})$", opp.deadline_iso))
+        and (not opp.deadline_timezone or _resolve_tzinfo(opp.deadline_timezone) is not None)
+    )
+    is_free = opp.fee_signal == "free_verified"
     intl_ok = opp.international_accepted in ("yes", "yes_india")
     fully_online = opp.online_status == "online"
     has_secondary_reg = any("secondary off-platform email registration" in r.lower() for r in opp.eligibility_reasons)

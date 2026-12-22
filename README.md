@@ -44,3 +44,7 @@ The scout may discover, verify and draft. It must not create accounts, submit ap
 
 ## Status
 Tested locally on Python 3.11.9 with automated unit tests and live competition scans generating `reports/latest.md` and `reports/latest.json`. GitHub Actions workflow `.github/workflows/daily-scout.yml` validates tests, live scan execution, and report artifacts without paid APIs.
+
+## Verification evidence
+
+A tentative free-entry signal, unparseable deadline or assumed UTC offset keeps an opportunity in the confirmation queue. When a live scan changes a tracked deadline, its timestamp appears alongside the countdown. Tracker rows identify whether the deadline came from the live scan or the tracked entry. Recheck the official rules and get approval before applying.

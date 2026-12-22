@@ -787,3 +787,33 @@ def test_repo_tracked_competitions_config_is_valid():
         assert row["deadline_iso"]
         assert row["repo_policy"]
         assert row["next_action"]
+
+
+def test_unconfirmed_cost_and_deadline_cannot_be_promoted():
+    for signal, fee in (
+        ("registration opening soon", "free_verified"),
+        ("2027-01-15", "free_verified"),
+        ("2027-01-15T12:30:00Z", "appears_free_verify_official_rules"),
+    ):
+        item = Opportunity(
+            title="Fixture", url="https://example.org/event", source="test",
+            verification_status="official_rules_verified", online_status="online",
+            international_accepted="yes", fee_signal=fee, deadline_signal=signal,
+        )
+        result = verify_and_classify(item, fetch_official=False, now=REF_NOW)
+        assert result.classification == CLASSIFICATION_NEEDS_CONFIRMATION
+
+
+def test_tracker_uses_live_deadline_for_both_label_and_countdown(tmp_path):
+    from scout.report import write_tracker_report
+
+    url = "https://example.org/event"
+    tracked = tmp_path / "tracked.json"
+    tracked.write_text(json.dumps([{
+        "url": url, "deadline_iso": "2026-11-01T10:00:00Z", "deadline_label": "stale",
+    }]), encoding="utf-8")
+    item = Opportunity(title="Fixture", url=url, source="test", deadline_iso="2027-01-10T10:00:00Z")
+    path, rows = write_tracker_report([item], tmp_path, tracked, REF_NOW)
+    assert rows[0]["deadline_source"] == "live_scan"
+    assert rows[0]["deadline_label"] == item.deadline_iso
+    assert "stale" not in path.read_text(encoding="utf-8")
