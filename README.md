@@ -1,6 +1,14 @@
 # AI Competition Scout
 
+<p align="center">
+  <img src="assets/ai-competition-scout-logo.svg" alt="AI Competition Scout logo" width="720">
+</p>
+
 A free-first, approval-gated opportunity scout for student innovation competitions.
+
+## Use in ordinary ChatGPT
+
+See [docs/CHATGPT-QUICK-START.md](docs/CHATGPT-QUICK-START.md) for copy-paste instructions that work in a standard ChatGPT conversation.
 
 ## What it does
 - Discovers open and upcoming competitions directly from public official APIs and challenge platforms (Devpost, Unstop, Devfolio, Zindi, DrivenData, AIcrowd) plus Google News RSS leads.
