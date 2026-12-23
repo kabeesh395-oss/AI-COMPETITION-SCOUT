@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="320" viewBox="0 0 960 320" role="img" aria-labelledby="title desc">
+  <title id="title">AI Competition Scout</title>
+  <desc id="desc">A teal radar target with a gold star, next to the AI Competition Scout wordmark.</desc>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#101A35"/><stop offset="1" stop-color="#172B4D"/></linearGradient>
+    <linearGradient id="teal" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#5EEAD4"/><stop offset="1" stop-color="#22B8A5"/></linearGradient>
+  </defs>
+  <rect width="960" height="320" rx="28" fill="url(#bg)"/>
+  <g transform="translate(165 160)">
+    <circle r="105" fill="#0C1730" stroke="#29466A" stroke-width="2"/>
+    <circle r="76" fill="none" stroke="#2D5672" stroke-width="2"/>
+    <circle r="47" fill="none" stroke="#2D5672" stroke-width="2"/>
+    <path d="M0 0 75-75A106 106 0 0 1 106 0Z" fill="#26C6AD" opacity=".22"/>
+    <path d="M0 0 75-75" stroke="url(#teal)" stroke-width="5" stroke-linecap="round"/>
+    <circle r="9" fill="#F8C65B"/>
+    <path d="M57-54l7 14 15 2-11 11 3 15-14-7-13 7 2-15-11-11 15-2z" fill="#F8C65B" stroke="#FFE29A" stroke-width="2" stroke-linejoin="round"/>
+    <circle cx="-61" cy="40" r="5" fill="#5EEAD4"/>
+    <circle cx="24" cy="72" r="5" fill="#5EEAD4"/>
+  </g>
+  <text x="315" y="145" fill="#F3F7FF" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="48" font-weight="750" letter-spacing="1">AI COMPETITION</text>
+  <text x="315" y="205" fill="#5EEAD4" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="48" font-weight="750" letter-spacing="5">SCOUT</text>
+  <text x="318" y="247" fill="#AFC0D8" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="18" letter-spacing="2">FIND • VERIFY • PREPARE</text>
+</svg>
