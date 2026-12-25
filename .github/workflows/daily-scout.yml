@@ -31,22 +31,43 @@ jobs:
       - name: Verify generated reports
         run: |
           python -c '
-          import json, pathlib, sys
+          import json, os, pathlib, sys
           md = pathlib.Path("reports/latest.md")
           js = pathlib.Path("reports/latest.json")
+          tracker = pathlib.Path("reports/tracker.md")
+          buckets = sorted(pathlib.Path("reports/buckets").glob("*.json"))
+          history = sorted(pathlib.Path("reports/history").glob("*.json"))
           if not md.is_file() or md.stat().st_size == 0:
               sys.exit("ERROR: reports/latest.md is missing or empty")
           if not js.is_file() or js.stat().st_size == 0:
               sys.exit("ERROR: reports/latest.json is missing or empty")
+          if not tracker.is_file() or tracker.stat().st_size == 0:
+              sys.exit("ERROR: reports/tracker.md is missing or empty")
+          if len(buckets) < 6 or not history:
+              sys.exit(f"ERROR: expected buckets (>=6) and history (>=1), got buckets={len(buckets)}, history={len(history)}")
           data = json.loads(js.read_text(encoding="utf-8"))
           if not isinstance(data, list) or len(data) == 0:
               sys.exit("ERROR: reports/latest.json produced zero opportunities")
-          print(f"Verified reports: {len(data)} opportunities, md={md.stat().st_size}B, json={js.stat().st_size}B")
+          summary = f"Verified reports: {len(data)} opportunities, {len(buckets)} bucket files, {len(history)} history snapshot(s)."
+          print(summary)
+          with open(pathlib.Path(os.environ["GITHUB_STEP_SUMMARY"]), "a", encoding="utf-8") as f:
+              f.write(f"### Daily Competition Scout Summary\n- {summary}\n")
           '
+      - name: Alert on workflow failure
+        if: failure()
+        run: |
+          echo "::error title=Daily Competition Scout Failed::Run ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }} failed on ref ${{ github.ref }} (${{ github.sha }})."
+          {
+            echo "### ALERT: Daily Competition Scout Failed"
+            echo "- **Run:** ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+            echo "- **Ref / SHA:** \`${{ github.ref }}\` / \`${{ github.sha }}\`"
+            echo "- **Action required:** Inspect failing step logs and verify source endpoints or eligibility rules."
+          } >> "$GITHUB_STEP_SUMMARY"
       - name: Upload report
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: competition-scout-report
           path: reports/
-          if-no-files-found: error
+          if-no-files-found: ignore
           retention-days: 30

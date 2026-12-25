@@ -2,7 +2,7 @@ from types import SimpleNamespace
 from unittest.mock import MagicMock
 
 from scout.browser_inspect import _safe_meta_description
-from scout.scanner import _deadline, _fee, _make, _score, canonicalize_url, collect, scan_rss
+from scout.scanner import _deadline, _fee, _make, _score, canonicalize_url, collect, collect_with_stats, scan_rss
 
 
 def test_project_matching_and_eligibility():
@@ -130,3 +130,40 @@ def test_scan_rss_uses_requests_and_parses_feed(monkeypatch):
     assert len(items) == 1
     assert items[0].deadline_signal == "Jan 25, 2027"
     assert items[0].fee_signal == "appears_free_verify_official_rules"
+
+
+def test_collect_with_stats_records_url_and_title_duplicates(monkeypatch):
+    url_dup_1 = _make(
+        "Open AI Challenge 2027",
+        "https://example.org/open-ai?utm_source=feed",
+        "Platform A",
+        "Online student AI hackathon.",
+    )
+    url_dup_2 = _make(
+        "Open AI Challenge 2027",
+        "https://www.example.org/open-ai/",
+        "Platform A Mirror",
+        "Online student AI hackathon.",
+    )
+    title_dup_rss = _make(
+        "Open AI Challenge 2027",
+        "https://news.google.com/rss/articles/xyz",
+        "Google News",
+        "News lead for Open AI Challenge 2027.",
+    )
+    assert url_dup_1 and url_dup_2 and title_dup_rss
+    url_dup_1.verification_status = "platform_listing"
+    url_dup_2.verification_status = "platform_listing"
+
+    monkeypatch.setattr("scout.scanner.scan_platforms", lambda: [(url_dup_1, {}), (url_dup_2, {})])
+    monkeypatch.setattr("scout.scanner._scan_html_with_meta", lambda: [])
+    monkeypatch.setattr("scout.scanner._scan_rss_with_meta", lambda: [(title_dup_rss, {})])
+
+    results, stats = collect_with_stats(verify_official=False)
+    assert len(results) == 1
+    assert stats["raw_discovered"] == 3
+    assert stats["duplicates_removed_by_url"] == 1
+    assert stats["duplicates_removed_by_title"] == 1
+    assert stats["duplicates_removed_total"] == 2
+    assert len(stats["duplicates"]) == 2
+    assert {d["reason"] for d in stats["duplicates"]} == {"canonical_url", "normalized_title"}
