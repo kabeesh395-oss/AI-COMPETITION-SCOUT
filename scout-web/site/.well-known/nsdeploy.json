@@ -1,0 +1,18 @@
+{
+  "protocol": "nsdeploy-link/v1",
+  "exports": [
+    {
+      "network": "competition_scout",
+      "front_man": "scout_guide",
+      "aliases": [
+        "competition_scout",
+        "scout_guide"
+      ],
+      "url": "competition_scout"
+    }
+  ],
+  "imports": [],
+  "link_updates": {
+    "mode": "browser-local"
+  }
+}

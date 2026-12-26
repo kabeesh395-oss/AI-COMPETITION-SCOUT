@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Competition Scout — Deadline planner</title>
+<link rel="stylesheet" href="./style.css">
+<link rel="agent-manifest" href="./agent-manifest.json">
+<script type="module" src="./page.js"></script></head>
+<body>
+<header><div class="brand"><svg viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="18" stroke="currentColor" stroke-width="2" fill="none"/><path fill="currentColor" d="M30 8 23 23 9 31 16 16z"/><circle cx="20" cy="20" r="3" fill="#fcfcf7"/></svg>Competition Scout</div><a href="./agent-manifest.json">Manifest ↗</a></header>
+<main>
+<section class="desk"><p class="tag">AI COMPETITION SCOUT &nbsp; / &nbsp; FIELD GUIDE</p>
+<h1>Find a challenge.<br><em>Plan your entry.</em></h1>
+<p class="sub">Explore a public shortlist and work back from a deadline. No login or key needed.</p>
+<form id="ask"><input aria-label="Ask Scout" id="prompt" data-agent-check="input" placeholder="Try “Plan for FarmEdge”" maxlength="320" required><button data-agent-check="send" id="send" disabled>Ask ↗</button></form>
+<div class="quick"><button>Find AI challenges</button><button>Show hackathons</button><button>Plan for FarmEdge</button></div>
+<p id="route" class="tag" role="status">Loading network…</p>
+<div id="answer" role="log" aria-live="polite"></div>
+<details><summary>AI model settings</summary>
+<p>Local mode uses keyword rules. For free-form questions, supply your own Otari key. Otari receives your questions and tool results and may charge you. Your key stays in memory until reset or reload.</p>
+<form id="setup" autocomplete="off">
+<label>Router<select id="router"><option>https://api.otari.ai/api/v1</option></select></label>
+<label>Model<input id="model" value="alibaba/qwen3.8-flash" required></label>
+<label>API key<input type="password" id="key" data-agent-check="key" required autocomplete="off"></label>
+<button data-agent-check="key-save">Apply key</button> <button type="button" id="reset">Clear &amp; use local</button></form></details>
+</section>
+<section class="board"><p class="tag">PUBLIC REPORT &nbsp; / &nbsp; ALL TIMES IST</p><h2>Upcoming deadlines</h2>
+<p id="asof"></p><div id="list"></div></section>
+</main><footer>Planning only. Verify dates, fees and eligibility at the source. Scout never applies on your behalf.</footer></body></html>

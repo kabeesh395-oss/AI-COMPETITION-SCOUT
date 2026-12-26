@@ -1,0 +1,76 @@
+{
+  "brand": "Competition Scout",
+  "networks": [
+    {
+      "name": "competition_scout",
+      "front_man": "scout_guide",
+      "description": "Search public competition leads and build a dated preparation plan from the recorded deadline.",
+      "sample_queries": [
+        "Find AI challenges",
+        "Show upcoming hackathons",
+        "Plan for FarmEdge"
+      ],
+      "hocon": "./competition_scout.network.json",
+      "tags": [
+        "education",
+        "competitions"
+      ]
+    }
+  ],
+  "llm_router": {
+    "base_url": "https://api.otari.ai/api/v1",
+    "mock": false,
+    "byok_router": "https://api.otari.ai/api/v1"
+  },
+  "allowed_peers": [],
+  "peer_policy": {
+    "mode": "closed",
+    "deny_origins": [],
+    "note": "No outgoing partners. The read-only bridge offers public competition facts."
+  },
+  "agent_mcp": {
+    "protocol": "nsdeploy-agent-mcp/v1",
+    "network": "competition_scout",
+    "front_man": "scout_guide",
+    "available": false,
+    "reason": "This is a static bundle; a public MCP facade requires an application host."
+  },
+  "theme": {
+    "primary": "#165749"
+  },
+  "linking": {
+    "protocol": "nsdeploy-link/v1",
+    "exports": [
+      {
+        "network": "competition_scout",
+        "front_man": "scout_guide",
+        "aliases": [
+          "competition_scout",
+          "scout_guide"
+        ],
+        "url": "competition_scout"
+      }
+    ],
+    "imports": [],
+    "link_updates": {
+      "mode": "browser-local"
+    }
+  },
+  "deployment": {
+    "mode": "static",
+    "self_contained_runtime": true,
+    "browser_mock": false,
+    "direct_byok": true,
+    "direct_mcp_requires_cors": true,
+    "public_mcp_facade": false
+  },
+  "actions": {
+    "version": 1,
+    "module": "./site-actions.js",
+    "bridge": "./bridge/action-bridge.html",
+    "agentTools": [
+      "find_events",
+      "make_plan"
+    ]
+  }
+}

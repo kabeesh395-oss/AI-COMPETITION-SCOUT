@@ -1,0 +1,36 @@
+name: Scout browser validation
+on:
+  push:
+    branches: [challenge/scout-web]
+    paths: ['scout-web/**', '.github/workflows/scout-stage1.yml']
+permissions:
+  contents: read
+jobs:
+  conformance:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - uses: actions/checkout@v4
+        with:
+          repository: cognizant-ai-labs/agentic-web
+          ref: 2775370b561495317472a1edaf879d1dbf28f353
+          path: official
+          persist-credentials: false
+      - name: Check network and tests
+        run: |
+          node --test scout-web/test/*.test.mjs
+          node official/skills/agentify-website/scripts/build_network.mjs scout-web/site/competition_scout.hocon --manifest scout-web/site/agent-manifest.json --check
+      - name: Run official Stage 1 in Chrome against loopback
+        run: |
+          set -eu
+          node official/skills/agentify-website/scripts/serve_site.mjs scout-web/site --host 127.0.0.1 --port 8080 &
+          server=$!
+          trap 'kill "$server"' EXIT
+          curl -fsS --retry 8 --retry-connrefused http://127.0.0.1:8080/agent-manifest.json > /dev/null
+          node official/conformance/check_site.mjs http://127.0.0.1:8080/ --local-site --chrome "$(command -v google-chrome)"
