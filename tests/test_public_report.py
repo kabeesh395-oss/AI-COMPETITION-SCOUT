@@ -124,3 +124,32 @@ def test_publish_local_only(tmp_path):
         path.write_text(path.read_text().replace("AI Challenge", "PRIVATE"))
         assert run(*publish, check=False).returncode != 0
     assert run(*git, "rev-list", "--count", "public-reports").stdout.strip() == "2"
+
+def test_malformed_rows_do_not_hide_valid_opportunities(tmp_path):
+    source = tmp_path / "full"
+    source.mkdir()
+    raw = source / "latest.json"
+    (source / "latest.md").write_text(f"- **Generated at:** {SCAN:%Y-%m-%d %H:%M UTC}\n")
+    valid = opportunity().to_dict()
+    malformed = [
+        None, {}, dict(valid, title=None), dict(valid, url=None),
+        dict(valid, deadline_iso=None), dict(valid, deadline_iso=12345),
+    ]
+    raw.write_text(json.dumps(malformed + [valid]))
+    public = tmp_path / "public"
+    assert export(source, public, now=SCAN) == 1
+    assert validate(public) == SCAN.isoformat()
+    original = {path.name: path.read_bytes() for path in public.iterdir()}
+    raw.write_text(json.dumps(malformed))
+    with pytest.raises(ValueError, match="No publishable events"):
+        export(source, public, now=SCAN)
+    assert original == {path.name: path.read_bytes() for path in public.iterdir()}
+
+
+def test_validate_rejects_malformed_public_row(tmp_path):
+    from scout.public_report import json_feed
+
+    public = generate(tmp_path, [opportunity()])
+    (public / "latest.json").write_text(json_feed(SCAN, [None]))
+    with pytest.raises(ValueError, match="Invalid public entry"):
+        validate(public)

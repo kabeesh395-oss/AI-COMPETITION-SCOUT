@@ -24,19 +24,25 @@ CONTACT = re.compile(r"(?:\d[ ().+-]*){9}|\w\.\w{2,}|\b(?:phone|whatsapp|email|p
 STATUSES = (CLASSIFICATION_VERIFIED, CLASSIFICATION_NEEDS_CONFIRMATION)
 
 
-def public_entry(row: dict, scanned: datetime) -> dict | None:
-    status = row["classification"]
+def public_entry(row: object, scanned: datetime) -> dict | None:
+    if not isinstance(row, dict):
+        return None
+    status = row.get("classification")
     if status not in STATUSES:
         return None
-    title = row["title"].strip()
-    url = row.get("official_url") or row["url"]
+    title = row.get("title")
+    url = row.get("official_url") or row.get("url")
+    deadline_iso = row.get("deadline_iso")
+    if not all(isinstance(value, str) for value in (title, url, deadline_iso)):
+        return None
+    title = title.strip()
     url = re.split(r"[?#]", url, maxsplit=1)[0]
     if not TITLE.fullmatch(title) or not EVENT_URL.fullmatch(url):
         return None
     if CONTACT.search(title) or re.search(r"(?:\d-*){9}", url):
         return None
     try:
-        deadline = datetime.fromisoformat(row["deadline_iso"])
+        deadline = datetime.fromisoformat(deadline_iso)
     except ValueError:
         return None
     if deadline.tzinfo is None or not scanned < deadline <= scanned + timedelta(days=90):
@@ -104,7 +110,9 @@ def validate(directory: Path) -> str:
     entries = feed["opportunities"]
     if set(feed) != {"scanned_at", "opportunities"} or scanned.tzinfo != timezone.utc:
         raise ValueError("Unexpected feed metadata")
-    if not entries or any(public_entry(row, scanned) != row for row in entries):
+    if not isinstance(entries, list) or not entries or any(
+        not isinstance(row, dict) or public_entry(row, scanned) != row for row in entries
+    ):
         raise ValueError("Invalid public entry")
     # Parsing alone loses duplicate JSON keys, which could hide additional text.
     if raw != json_feed(scanned, entries):
