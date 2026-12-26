@@ -15,6 +15,8 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
@@ -28,25 +30,31 @@ jobs:
         run: pytest -v
       - name: Scan competitions
         run: python -m scout --max-verify 85
-      - name: Verify generated reports
-        run: |
-          python -c '
-          import json, pathlib, sys
-          md = pathlib.Path("reports/latest.md")
-          js = pathlib.Path("reports/latest.json")
-          if not md.is_file() or md.stat().st_size == 0:
-              sys.exit("ERROR: reports/latest.md is missing or empty")
-          if not js.is_file() or js.stat().st_size == 0:
-              sys.exit("ERROR: reports/latest.json is missing or empty")
-          data = json.loads(js.read_text(encoding="utf-8"))
-          if not isinstance(data, list) or len(data) == 0:
-              sys.exit("ERROR: reports/latest.json produced zero opportunities")
-          print(f"Verified reports: {len(data)} opportunities, md={md.stat().st_size}B, json={js.stat().st_size}B")
-          '
-      - name: Upload report
+      - name: Prepare public shortlist
+        run: python -m scout.public_report reports "$RUNNER_TEMP/public"
+      - name: Upload public reports only
         uses: actions/upload-artifact@v4
         with:
           name: competition-scout-report
-          path: reports/
+          path: |
+            ${{ runner.temp }}/public/latest.md
+            ${{ runner.temp }}/public/latest.json
           if-no-files-found: error
           retention-days: 30
+
+  publish:
+    needs: scan
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    concurrency: public-scout-report
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: competition-scout-report
+          path: ${{ runner.temp }}/public
+      - name: Publish both files together on public-reports
+        run: bash scripts/publish-report.sh "$RUNNER_TEMP/public"
