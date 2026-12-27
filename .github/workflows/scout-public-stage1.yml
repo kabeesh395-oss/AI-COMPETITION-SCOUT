@@ -1,0 +1,40 @@
+name: Scout public Stage 1 validation
+on:
+  push:
+    branches: [challenge/scout-web]
+    paths: ['.github/workflows/scout-public-stage1.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  public-conformance:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '24'
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          repository: cognizant-ai-labs/agentic-web
+          ref: a5efcf59148eebb7f37a97874532f9f6d03637df
+          path: official
+          persist-credentials: false
+      - name: Verify public deployment and manifest
+        run: |
+          set -euo pipefail
+          curl --fail --silent --show-error --retry 3 https://competition-scout-agentic.vercel.app/agent-manifest.json > /tmp/scout-manifest.json
+          node -e "const m=require('/tmp/scout-manifest.json'); if(m.brand !== 'Competition Scout') process.exit(1)"
+      - name: Run official Stage 1 against production HTTPS
+        run: |
+          set -euo pipefail
+          mkdir -p evidence
+          node official/conformance/check_site.mjs https://competition-scout-agentic.vercel.app/ --chrome "$(command -v google-chrome)" --json | tee evidence/stage1-live.json
+      - name: Preserve validator report
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: scout-public-stage1-report
+          path: evidence/stage1-live.json
+          if-no-files-found: warn
+          retention-days: 30
